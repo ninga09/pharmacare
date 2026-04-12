@@ -1,0 +1,7 @@
+﻿src/components/layout/MainLayout.tsx(104,43): error TS2339: Property 'badge' does not exist on type '{ name: string; href: string; icon: LucideIcon; } | { name: string; href: string; icon: LucideIcon; badge?: undefined; } | { name: string; href: string; icon: LucideIcon; badge: number; }'.
+  Property 'badge' does not exist on type '{ name: string; href: string; icon: LucideIcon; }'.
+src/components/layout/MainLayout.tsx(106,51): error TS2339: Property 'badge' does not exist on type '{ name: string; href: string; icon: LucideIcon; } | { name: string; href: string; icon: LucideIcon; badge?: undefined; } | { name: string; href: string; icon: LucideIcon; badge: number; }'.
+  Property 'badge' does not exist on type '{ name: string; href: string; icon: LucideIcon; }'.
+src/main.tsx(4,17): error TS5097: An import path can only end with a '.tsx' extension when 'allowImportingTsExtensions' is enabled.
+src/pages/auth/LoginPage.tsx(40,19): error TS2345: Argument of type '{ id: number; username: string; role: string; first_name: string; last_name: string; }' is not assignable to parameter of type 'User'.
+  Property 'email' is missing in type '{ id: number; username: string; role: string; first_name: string; last_name: string; }' but required in type 'User'.
