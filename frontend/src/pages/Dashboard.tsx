@@ -22,7 +22,8 @@ const Dashboard = () => {
         queryFn: async () => {
             const response = await api.get('core/summary/')
             return response.data
-        }
+        },
+        refetchInterval: 10000 // Real-time updates every 10 seconds
     })
 
     const updateWaitingStatus = useMutation({

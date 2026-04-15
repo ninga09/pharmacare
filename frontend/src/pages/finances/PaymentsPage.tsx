@@ -21,8 +21,8 @@ const formatCurrency = (val: any) => {
     return `${num.toLocaleString('en-KE', { minimumFractionDigits: 0 })} Ksh`
 }
 
-// ─── Add Payment Dialog ─────────────────────────────────────────────────────────
-const AddPaymentDialog = ({ open, onOpenChange, prefillPatientId, onSuccess }: any) => {
+// ─── Add Global Payment Dialog ───────────────────────────────────────────────────
+const AddGlobalPaymentDialog = ({ open, onOpenChange, prefillPatientId, onSuccess }: any) => {
     const [patientSearch, setPatientSearch] = useState('')
     const [selectedPatient, setSelectedPatient] = useState<any>(null)
     const [selectedInvoice, setSelectedInvoice] = useState<any>(null)
@@ -218,7 +218,14 @@ const AddPaymentDialog = ({ open, onOpenChange, prefillPatientId, onSuccess }: a
                     <div className="grid grid-cols-2 gap-5">
                         <div className="space-y-2.5">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Method</Label>
-                            <select className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all" value={formData.method} onChange={e => setFormData({ ...formData, method: e.target.value })}>
+                            <select
+                                className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all"
+                                value={formData.method}
+                                onChange={e => {
+                                    const m = e.target.value;
+                                    setFormData({ ...formData, method: m, transaction_id: m === 'CASH' ? '' : formData.transaction_id });
+                                }}
+                            >
                                 <option value="CASH">Cash</option>
                                 <option value="MPESA">M-Pesa</option>
                                 <option value="CARD">Card</option>
@@ -228,7 +235,16 @@ const AddPaymentDialog = ({ open, onOpenChange, prefillPatientId, onSuccess }: a
                         </div>
                         <div className="space-y-2.5">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Reference</Label>
-                            <Input placeholder="Check / Ref. number..." className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white" value={formData.transaction_id} onChange={e => setFormData({ ...formData, transaction_id: e.target.value })} />
+                            <Input
+                                placeholder={formData.method === 'CASH' ? "N/A (Cash)" : "Check / Ref. number..."}
+                                className={cn(
+                                    "h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-bold transition-all",
+                                    formData.method === 'CASH' ? "opacity-30 cursor-not-allowed" : "focus:bg-white"
+                                )}
+                                value={formData.transaction_id}
+                                disabled={formData.method === 'CASH'}
+                                onChange={e => setFormData({ ...formData, transaction_id: e.target.value })}
+                            />
                         </div>
                     </div>
 
@@ -320,7 +336,14 @@ const EditPaymentDialog = ({ open, onOpenChange, payment, onSuccess }: any) => {
                     <div className="grid grid-cols-2 gap-5">
                         <div className="space-y-2.5">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Method</Label>
-                            <select className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all" value={formData.method} onChange={e => setFormData({ ...formData, method: e.target.value })}>
+                            <select
+                                className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all"
+                                value={formData.method}
+                                onChange={e => {
+                                    const m = e.target.value;
+                                    setFormData({ ...formData, method: m, transaction_id: m === 'CASH' ? '' : formData.transaction_id });
+                                }}
+                            >
                                 <option value="CASH">Cash</option>
                                 <option value="MPESA">M-Pesa</option>
                                 <option value="CARD">Card</option>
@@ -329,7 +352,16 @@ const EditPaymentDialog = ({ open, onOpenChange, payment, onSuccess }: any) => {
                         </div>
                         <div className="space-y-2.5">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Reference</Label>
-                            <Input placeholder="Ref number..." className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white" value={formData.transaction_id} onChange={e => setFormData({ ...formData, transaction_id: e.target.value })} />
+                            <Input
+                                placeholder={formData.method === 'CASH' ? "N/A (Cash)" : "Ref number..."}
+                                className={cn(
+                                    "h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-bold transition-all",
+                                    formData.method === 'CASH' ? "opacity-30 cursor-not-allowed" : "focus:bg-white"
+                                )}
+                                value={formData.transaction_id}
+                                disabled={formData.method === 'CASH'}
+                                onChange={e => setFormData({ ...formData, transaction_id: e.target.value })}
+                            />
                         </div>
                     </div>
 
@@ -410,7 +442,9 @@ const PatientPaymentsDialog = ({ open, onOpenChange, patientId, patientName, onD
                                             <td className="px-8 py-5">
                                                 <Badge className="bg-slate-100 text-slate-600 border-0 font-bold rounded-lg uppercase text-[9px] tracking-widest">{p.method}</Badge>
                                             </td>
-                                            <td className="px-8 py-5 font-mono text-xs text-gray-400 group-hover:text-gray-600 transition-colors">{p.transaction_id || '—'}</td>
+                                            <td className="px-8 py-5 font-mono text-xs text-gray-400 group-hover:text-gray-600 transition-colors">
+                                                {p.method === 'CASH' ? 'N/A (Cash)' : (p.transaction_id || '—')}
+                                            </td>
                                             <td className="px-8 py-5 text-gray-500 font-bold text-xs uppercase">{p.received_by_name || 'Dr Dentist'}</td>
                                             <td className="px-8 py-5 text-right">
                                                 <div className="flex items-center justify-end gap-2 pr-1 opacity-0 group-hover:opacity-100 transition-all transform translate-x-2 group-hover:translate-x-0">
@@ -515,7 +549,7 @@ const PaymentsPage = () => {
                 totals[m] += parseFloat(p.amount)
             }
         })
-        const periodTotal = Object.values(totals).reduce((a, b) => a + b, 0)
+        const periodTotal = Object.values(totals).reduce((a: number, b: number) => a + b, 0)
         return { ...totals, periodTotal }
     }, [allPayments])
 
@@ -710,7 +744,9 @@ const PaymentsPage = () => {
                                                         {p.method}
                                                     </span>
                                                 </td>
-                                                <td className="px-8 py-3 text-xs text-gray-400 font-mono italic">{p.transaction_id || '-'}</td>
+                                                <td className="px-8 py-3 text-xs text-gray-400 font-mono italic">
+                                                    {p.method === 'CASH' ? 'N/A (Cash)' : (p.transaction_id || '-')}
+                                                </td>
                                                 <td className="px-8 py-3 text-right text-[10px] font-black text-gray-400 uppercase tracking-widest">{p.received_by_name || 'Dr Dentist'}</td>
                                             </tr>
                                         ))}
@@ -730,7 +766,7 @@ const PaymentsPage = () => {
                 onDelete={(id: number) => deletePaymentMutation.mutate(id)}
             />
 
-            <AddPaymentDialog
+            <AddGlobalPaymentDialog
                 open={isAddOpen}
                 onOpenChange={setIsAddOpen}
                 prefillPatientId={prefillPatientId}

@@ -2,6 +2,9 @@ from rest_framework import serializers
 from .models import Invoice, InvoiceItem, Payment, CreditNote, Expense, BankAccount, BankTransaction, TaxConfiguration, ETimsLog
 
 class InvoiceItemSerializer(serializers.ModelSerializer):
+    procedure_name = serializers.ReadOnlyField(source='procedure.name')
+    procedure_code_orig = serializers.ReadOnlyField(source='procedure.code')
+
     class Meta:
         model = InvoiceItem
         fields = '__all__'
@@ -10,13 +13,14 @@ class PaymentSerializer(serializers.ModelSerializer):
     received_by_name = serializers.ReadOnlyField(source='received_by.get_full_name')
     patient = serializers.ReadOnlyField(source='invoice.patient.id')
     patient_name = serializers.ReadOnlyField(source='invoice.patient.__str__')
+    doctor_name = serializers.ReadOnlyField(source='invoice.treatment_plan.dentist.get_full_name')
     invoice_number = serializers.ReadOnlyField(source='invoice.invoice_number')
     method_display = serializers.CharField(source='get_method_display', read_only=True)
 
     class Meta:
         model = Payment
         fields = (
-            'id', 'invoice', 'invoice_number', 'patient', 'patient_name', 'amount', 
+            'id', 'invoice', 'invoice_number', 'patient', 'patient_name', 'doctor_name', 'amount', 
             'method', 'method_display', 'transaction_id', 'date', 
             'received_by', 'received_by_name', 'notes', 'treatment_plan', 'prescription'
         )

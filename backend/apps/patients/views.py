@@ -1,3 +1,4 @@
+from django.http import Http404
 from rest_framework import viewsets, permissions, filters
 from django_filters.rest_framework import DjangoFilterBackend
 from .models import Patient, PatientDocument, ClinicalRecord
@@ -94,7 +95,9 @@ class PatientViewSet(viewsets.ModelViewSet):
                 InvoiceItem.objects.create(
                     invoice=invoice,
                     procedure=procedure,
-                    description=f"{procedure.name} {'(Tooth: ' + tooth_str + ')' if teeth else ''}",
+                    procedure_code=procedure.code,
+                    tooth_number=tooth_str if teeth else None,
+                    description=procedure.name,
                     quantity=1,
                     unit_price=price,
                     tax_category=procedure.tax_category,
@@ -121,30 +124,47 @@ class ClinicalRecordViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         patient_id = self.request.query_params.get('patient')
         if patient_id:
-            ClinicalRecord.objects.get_or_create(patient_id=patient_id)
+            try:
+                patient = Patient.objects.get(id=patient_id)
+                ClinicalRecord.objects.get_or_create(patient=patient)
+            except (Patient.DoesNotExist, ValueError):
+                return self.queryset.none()
             return self.queryset.filter(patient_id=patient_id)
         return self.queryset
 
     def retrieve(self, request, *args, **kwargs):
         """Custom retrieve: auto-create patient clinical record if missing"""
         try:
-            patient_id = self.request.query_params.get('patient') or kwargs.get('patient_pk')
+            patient_id = self.request.query_params.get('patient') or kwargs.get('pk')
             if not patient_id:
                 return super().retrieve(request, *args, **kwargs)
             
-            record, created = ClinicalRecord.objects.get_or_create(patient_id=patient_id)
+            # Ensure patient exists before creating record
+            if not Patient.objects.filter(id=patient_id).exists():
+                return Response({"error": f"Patient with ID {patient_id} does not exist"}, status=404)
+
+            record, _ = ClinicalRecord.objects.get_or_create(patient=Patient.objects.get(id=patient_id))
             serializer = self.get_serializer(record)
             return Response(serializer.data)
-        except ClinicalRecord.DoesNotExist:
-            return Response({"error": "Clinical record not found and could not be auto-created"}, status=404)
         except Exception as e:
             return Response({"error": str(e)}, status=400)
 
     def get_object(self):
-        queryset = self.filter_queryset(self.get_queryset())
-        if 'pk' in self.kwargs:
-            obj = ClinicalRecord.objects.get_or_create(patient_id=self.kwargs['pk'])[0]
-        else:
-            obj = super().get_object()
-        self.check_object_permissions(self.request, obj)
-        return obj
+        pk = self.kwargs.get('pk')
+        
+        # 1. Try to find by ClinicalRecord ID
+        try:
+            return ClinicalRecord.objects.get(id=pk)
+        except (ClinicalRecord.DoesNotExist, ValueError):
+            pass
+
+        # 2. Try to find/create by Patient ID
+        try:
+            patient = Patient.objects.get(id=pk)
+            obj, _ = ClinicalRecord.objects.get_or_create(patient=patient)
+            return obj
+        except Patient.DoesNotExist:
+            raise Http404(f"No patient found with ID {pk}")
+        except Exception as e:
+            # Fallback to standard behavior if all else fails
+            return super().get_object()

@@ -128,6 +128,8 @@ const SettingsPage = () => {
         ice: '',
         ifTax: '',
         rc: '',
+        vatNumber: '',
+        kraPin: '',
         defaultDuration: '45',
         openingTime: '08:00',
         closingTime: '18:00',
@@ -160,6 +162,8 @@ const SettingsPage = () => {
                 ice: clinicSettings.ice || '',
                 ifTax: clinicSettings.if_tax || '',
                 rc: clinicSettings.rc || '',
+                vatNumber: clinicSettings.vat_number || '',
+                kraPin: clinicSettings.kra_pin || '',
                 defaultDuration: String(clinicSettings.default_duration || '45'),
                 openingTime: clinicSettings.opening_time?.slice(0, 5) || '08:00',
                 closingTime: clinicSettings.closing_time?.slice(0, 5) || '18:00',
@@ -320,6 +324,8 @@ const SettingsPage = () => {
             ice: settings.ice,
             if_tax: settings.ifTax,
             rc: settings.rc,
+            vat_number: settings.vatNumber,
+            kra_pin: settings.kraPin,
             default_duration: Number(settings.defaultDuration),
             opening_time: settings.openingTime.length === 5 ? `${settings.openingTime}:00` : settings.openingTime,
             closing_time: settings.closingTime.length === 5 ? `${settings.closingTime}:00` : settings.closingTime,
@@ -502,12 +508,30 @@ const SettingsPage = () => {
                                             className="h-14 rounded-2xl border-gray-100 bg-[#FCFDFE] font-bold text-gray-600"
                                         />
                                     </div>
-                                    <div className="space-y-3 col-span-2">
+                                    <div className="space-y-3">
                                         <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest">RC</Label>
                                         <Input
                                             value={settings.rc}
                                             onChange={(e) => setSettings({ ...settings, rc: e.target.value })}
                                             className="h-14 rounded-2xl border-gray-100 bg-[#FCFDFE] font-bold text-gray-600"
+                                        />
+                                    </div>
+                                    <div className="space-y-3">
+                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest text-[#00A8E8]">VAT Number</Label>
+                                        <Input
+                                            value={settings.vatNumber}
+                                            onChange={(e) => setSettings({ ...settings, vatNumber: e.target.value })}
+                                            className="h-14 rounded-2xl border-[#00A8E8]/20 bg-blue-50/10 font-black text-[#00A8E8] focus:ring-2 focus:ring-[#00A8E8]/10 transition-all"
+                                            placeholder="e.g. VAT-12345-X"
+                                        />
+                                    </div>
+                                    <div className="space-y-3">
+                                        <Label className="text-[11px] font-black uppercase text-gray-500 tracking-widest text-[#00A8E8]">KRA PIN / TIN</Label>
+                                        <Input
+                                            value={settings.kraPin}
+                                            onChange={(e) => setSettings({ ...settings, kraPin: e.target.value })}
+                                            className="h-14 rounded-2xl border-[#00A8E8]/20 bg-blue-50/10 font-black text-[#00A8E8] focus:ring-2 focus:ring-[#00A8E8]/10 transition-all"
+                                            placeholder="e.g. P051234567A"
                                         />
                                     </div>
                                 </div>
@@ -534,6 +558,7 @@ const SettingsPage = () => {
                                             <option value="30">30 min</option>
                                             <option value="45">45 min</option>
                                             <option value="60">60 min</option>
+                                            <option value="90">1:30 min</option>
                                         </select>
                                     </div>
 
@@ -591,7 +616,35 @@ const SettingsPage = () => {
                             </section>
                         </div>
 
-                        <div className="p-10 bg-slate-50 border-t border-gray-100 flex items-center justify-end">
+                        <div className="p-10 bg-slate-50 border-t border-gray-100 flex items-center justify-end gap-4">
+                            <Button
+                                variant="ghost"
+                                onClick={() => {
+                                    if (clinicSettings) {
+                                        setSettings({
+                                            clinicName: clinicSettings.name || '',
+                                            address: clinicSettings.address || '',
+                                            city: clinicSettings.city || '',
+                                            phone: clinicSettings.phone || '',
+                                            email: clinicSettings.email || '',
+                                            whatsapp: clinicSettings.whatsapp || '',
+                                            ice: clinicSettings.ice || '',
+                                            ifTax: clinicSettings.if_tax || '',
+                                            rc: clinicSettings.rc || '',
+                                            vatNumber: clinicSettings.vat_number || '',
+                                            kraPin: clinicSettings.kra_pin || '',
+                                            defaultDuration: String(clinicSettings.default_duration || '45'),
+                                            openingTime: clinicSettings.opening_time?.slice(0, 5) || '08:00',
+                                            closingTime: clinicSettings.closing_time?.slice(0, 5) || '18:00',
+                                            allowDeletion: clinicSettings.allow_patient_deletion ?? true
+                                        });
+                                        toast.info("Changes discarded");
+                                    }
+                                }}
+                                className="rounded-[24px] h-16 px-10 font-black uppercase text-xs tracking-widest text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all"
+                            >
+                                Discard Changes
+                            </Button>
                             <Button
                                 onClick={handleSave}
                                 disabled={updateMutation.isPending}
@@ -1031,8 +1084,8 @@ const SettingsPage = () => {
 
             {/* Logo Cropper Dialog */}
             <Dialog open={isCropDialogOpen} onOpenChange={setIsCropDialogOpen}>
-                <DialogContent className="max-w-[95vw] md:max-w-[700px] rounded-[32px] p-0 overflow-hidden border-0 shadow-2xl bg-white transition-all duration-500">
-                    <DialogHeader className="p-6 md:p-8 bg-slate-50/50 border-b border-gray-100/50">
+                <DialogContent className="max-w-[95vw] md:max-w-[700px] rounded-[32px] p-0 overflow-hidden border-0 shadow-2xl bg-white transition-all duration-500 flex flex-col max-h-[90vh]">
+                    <DialogHeader className="p-6 md:p-8 bg-slate-50/50 border-b border-gray-100/50 shrink-0">
                         <DialogTitle className="text-xl font-black text-[#0A1B39] tracking-tight flex items-center gap-3">
                             <div className="w-10 h-10 md:w-12 md:h-12 rounded-[16px] md:rounded-[18px] bg-white border border-gray-100 flex items-center justify-center text-[#00A8E8] shadow-sm">
                                 <Crop size={20} />
@@ -1047,110 +1100,115 @@ const SettingsPage = () => {
                         </DialogDescription>
                     </DialogHeader>
 
-                    <div className="relative">
-                        <div className="relative h-[220px] md:h-[360px] w-full bg-[#0F172A] overflow-hidden">
-                            {(isProcessing || logoMutation.isPending) && (
-                                <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/40 backdrop-blur-md transition-all duration-300">
-                                    <div className="w-12 h-12 rounded-full border-t-2 border-[#00A8E8] animate-spin" />
-                                    <p className="text-white text-[9px] font-black uppercase tracking-[0.2em] mt-4 animate-pulse">Processing Canvas...</p>
-                                </div>
-                            )}
-                            {logoToCrop && (
-                                <Cropper
-                                    image={logoToCrop}
-                                    crop={crop}
-                                    zoom={zoom}
-                                    aspect={1}
-                                    onCropChange={setCrop}
-                                    onZoomChange={setZoom}
-                                    onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
-                                    showGrid={true}
-                                />
-                            )}
-                        </div>
-
-                        {/* Centered Overlay Controls (Floating) */}
-                        <div className="absolute bottom-4 right-4 md:bottom-6 md:right-6">
-                            <Button
-                                variant="secondary"
-                                size="icon"
-                                onClick={() => { setZoom(1); setCrop({ x: 0, y: 0 }); }}
-                                className="h-9 h-9 md:h-10 md:w-10 rounded-xl bg-white/95 backdrop-blur shadow-2xl border-0 hover:bg-white text-slate-700 active:scale-95 transition-all"
-                                title="Reset View"
-                            >
-                                <RefreshCcw size={16} />
-                            </Button>
-                        </div>
-                    </div>
-
-                    <div className="p-6 md:p-8 pt-4 space-y-6 md:space-y-8 bg-white">
-                        <div className="space-y-3">
-                            <div className="flex justify-between items-center px-1">
-                                <Label className="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-2">
-                                    <Search size={12} /> Precision magnification
-                                </Label>
-                                <span className="text-[11px] font-black text-[#00A8E8] bg-blue-50/80 px-4 py-1.5 rounded-full border border-blue-100/50">{Math.round(zoom * 100)}%</span>
-                            </div>
-
-                            <div className="flex items-center gap-4">
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() => setZoom(Math.max(1, zoom - 0.2))}
-                                    className="h-10 w-10 shrink-0 border border-gray-100 rounded-xl text-gray-400 hover:text-[#00A8E8] hover:bg-blue-50 transition-all active:scale-90"
-                                >
-                                    <ZoomOut size={18} />
-                                </Button>
-
-                                <div className="flex-1 px-1">
-                                    <input
-                                        type="range"
-                                        value={zoom}
-                                        min={1}
-                                        max={3}
-                                        step={0.01}
-                                        onChange={(e) => setZoom(Number(e.target.value))}
-                                        className="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-[#00A8E8] transition-all"
+                    <div className="flex-1 overflow-y-auto custom-scrollbar">
+                        <div className="relative">
+                            <div className="relative h-[220px] md:h-[360px] w-full bg-[#0F172A] overflow-hidden">
+                                {(isProcessing || logoMutation.isPending) && (
+                                    <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/40 backdrop-blur-md transition-all duration-300">
+                                        <div className="w-12 h-12 rounded-full border-t-2 border-[#00A8E8] animate-spin" />
+                                        <p className="text-white text-[9px] font-black uppercase tracking-[0.2em] mt-4 animate-pulse">Processing Canvas...</p>
+                                    </div>
+                                )}
+                                {logoToCrop && (
+                                    <Cropper
+                                        image={logoToCrop}
+                                        crop={crop}
+                                        zoom={zoom}
+                                        aspect={1}
+                                        onCropChange={setCrop}
+                                        onZoomChange={setZoom}
+                                        onCropComplete={(_, pixels) => setCroppedAreaPixels(pixels)}
+                                        showGrid={true}
                                     />
-                                </div>
+                                )}
+                            </div>
 
+                            {/* Centered Overlay Controls (Floating) */}
+                            <div className="absolute bottom-4 right-4 md:bottom-6 md:right-6">
                                 <Button
-                                    variant="ghost"
+                                    variant="secondary"
                                     size="icon"
-                                    onClick={() => setZoom(Math.min(3, zoom + 0.2))}
-                                    className="h-10 w-10 shrink-0 border border-gray-100 rounded-xl text-gray-400 hover:text-[#00A8E8] hover:bg-blue-50 transition-all active:scale-90"
+                                    onClick={() => { setZoom(1); setCrop({ x: 0, y: 0 }); }}
+                                    className="h-9 h-9 md:h-10 md:w-10 rounded-xl bg-white/95 backdrop-blur shadow-2xl border-0 hover:bg-white text-slate-700 active:scale-95 transition-all"
+                                    title="Reset View"
                                 >
-                                    <ZoomIn size={18} />
+                                    <RefreshCcw size={16} />
                                 </Button>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-[auto_1fr] items-center gap-4 p-4 rounded-2xl bg-[#F8FBFF] border border-blue-100/30">
-                            <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-[#00A8E8] shadow-sm">
-                                <ImageIcon size={18} />
+                        <div className="p-6 md:p-8 pt-4 space-y-6 md:space-y-8 bg-white">
+                            <div className="space-y-3">
+                                <div className="flex justify-between items-center px-1">
+                                    <Label className="text-[10px] font-black uppercase text-gray-400 tracking-widest flex items-center gap-2">
+                                        <Search size={12} /> Precision magnification
+                                    </Label>
+                                    <span className="text-[11px] font-black text-[#00A8E8] bg-blue-50/80 px-4 py-1.5 rounded-full border border-blue-100/50">{Math.round(zoom * 100)}%</span>
+                                </div>
+
+                                <div className="flex items-center gap-4">
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => setZoom(Math.max(1, zoom - 0.2))}
+                                        className="h-10 w-10 shrink-0 border border-gray-100 rounded-xl text-gray-400 hover:text-[#00A8E8] hover:bg-blue-50 transition-all active:scale-90"
+                                    >
+                                        <ZoomOut size={18} />
+                                    </Button>
+
+                                    <div className="flex-1 px-1">
+                                        <input
+                                            type="range"
+                                            value={zoom}
+                                            min={1}
+                                            max={3}
+                                            step={0.01}
+                                            onChange={(e) => setZoom(Number(e.target.value))}
+                                            className="w-full h-1.5 bg-slate-100 rounded-lg appearance-none cursor-pointer accent-[#00A8E8] transition-all"
+                                        />
+                                    </div>
+
+                                    <Button
+                                        variant="ghost"
+                                        size="icon"
+                                        onClick={() => setZoom(Math.min(3, zoom + 0.2))}
+                                        className="h-10 w-10 shrink-0 border border-gray-100 rounded-xl text-gray-400 hover:text-[#00A8E8] hover:bg-blue-50 transition-all active:scale-90"
+                                    >
+                                        <ZoomIn size={18} />
+                                    </Button>
+                                </div>
                             </div>
-                            <p className="text-[10px] md:text-[11px] font-bold text-slate-500/80 leading-snug uppercase tracking-tight">
-                                Pan and frame your logo. This version will be used for all documentation including <span className="text-[#00A8E8] font-black">prescriptions</span> and <span className="text-[#00A8E8] font-black">billing</span>.
-                            </p>
+
+                            <div className="grid grid-cols-[auto_1fr] items-center gap-4 p-4 rounded-2xl bg-[#F8FBFF] border border-blue-100/30">
+                                <div className="w-9 h-9 rounded-xl bg-blue-50 flex items-center justify-center text-[#00A8E8] shadow-sm">
+                                    <ImageIcon size={18} />
+                                </div>
+                                <p className="text-[10px] md:text-[11px] font-bold text-slate-500/80 leading-snug uppercase tracking-tight">
+                                    Pan and frame your logo. This version will be used for all documentation including <span className="text-[#00A8E8] font-black">prescriptions</span> and <span className="text-[#00A8E8] font-black">billing</span>.
+                                </p>
+                            </div>
                         </div>
                     </div>
 
-                    <DialogFooter className="p-6 md:p-8 bg-slate-50/50 border-t border-gray-100 flex items-center justify-end gap-3">
+                    <DialogFooter className="p-6 md:p-10 bg-slate-50 border-t border-gray-100 flex items-center justify-end gap-4 shrink-0">
                         <Button
                             variant="ghost"
                             onClick={() => setIsCropDialogOpen(false)}
-                            className="rounded-xl h-12 px-6 font-black uppercase text-[10px] tracking-widest text-slate-400 hover:text-slate-600 transition-colors"
+                            className="rounded-[20px] h-14 px-8 font-black uppercase text-[11px] tracking-widest text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-all border-0 shadow-none"
                         >
                             Cancel
                         </Button>
                         <Button
                             onClick={handleConfirmCrop}
                             disabled={logoMutation.isPending}
-                            className="bg-[#00A8E8] hover:bg-[#0096D1] text-white rounded-xl h-12 px-10 font-black uppercase text-[10px] tracking-widest shadow-xl shadow-blue-200 active:scale-95 transition-all flex items-center gap-2 border-0"
+                            className="bg-[#00A8E8] hover:bg-[#0096D1] text-white rounded-[20px] h-14 px-12 font-black uppercase text-[11px] tracking-widest shadow-xl shadow-blue-200 active:scale-95 transition-all flex items-center gap-3 border-0"
                         >
-                            {logoMutation.isPending ? <Loader2 className="animate-spin" size={16} /> : (
+                            {logoMutation.isPending ? (
+                                <Loader2 className="animate-spin" size={18} />
+                            ) : (
                                 <>
-                                    <Save size={14} className="opacity-80" /> Update Branding
+                                    <CheckCircle2 size={18} className="opacity-80" />
+                                    Confirm & Submit Logo
                                 </>
                             )}
                         </Button>

@@ -232,7 +232,10 @@ export const AddPaymentDialog = ({ open, onOpenChange, patientId, invoices }: Ad
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">Payment Method</Label>
-                            <Select value={method} onValueChange={setMethod}>
+                            <Select value={method} onValueChange={(v) => {
+                                setMethod(v);
+                                if (v === 'CASH') setReference('');
+                            }}>
                                 <SelectTrigger className="h-12 rounded-xl border-slate-100 bg-slate-50/30 font-bold">
                                     <SelectValue />
                                 </SelectTrigger>
@@ -248,10 +251,14 @@ export const AddPaymentDialog = ({ open, onOpenChange, patientId, invoices }: Ad
                         <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-slate-400 tracking-widest pl-1">Reference</Label>
                             <Input
-                                placeholder="Receipt, transaction ID..."
+                                placeholder={method === 'CASH' ? "N/A (Cash)" : "Receipt, transaction ID..."}
                                 value={reference}
+                                disabled={method === 'CASH'}
                                 onChange={(e) => setReference(e.target.value)}
-                                className="h-12 rounded-xl border-slate-100 bg-slate-50/30 focus:bg-white font-bold"
+                                className={cn(
+                                    "h-12 rounded-xl border-slate-100 bg-slate-50/30 font-bold transition-all",
+                                    method === 'CASH' ? "opacity-30 cursor-not-allowed" : "focus:bg-white"
+                                )}
                             />
                         </div>
                     </div>

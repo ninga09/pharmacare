@@ -79,6 +79,8 @@ class ClinicSetting(models.Model):
     ice = models.CharField(max_length=50, blank=True, null=True)
     if_tax = models.CharField(max_length=50, blank=True, null=True)
     rc = models.CharField(max_length=50, blank=True, null=True)
+    vat_number = models.CharField(max_length=50, blank=True, null=True)
+    kra_pin = models.CharField(max_length=50, blank=True, null=True)
     
     # Appointments
     default_duration = models.PositiveIntegerField(default=45)

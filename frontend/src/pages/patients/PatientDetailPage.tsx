@@ -67,6 +67,7 @@ const PatientDetailPage = () => {
     const [imageFile, setImageFile] = useState<File | null>(null);
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
     const [addAppointmentOpen, setAddAppointmentOpen] = useState(false);
+    const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
     const [newPrescriptionOpen, setNewPrescriptionOpen] = useState(false);
     const [rxDate, setRxDate] = useState(format(new Date(), 'yyyy-MM-dd'));
     const [medSearch, setMedSearch] = useState('');
@@ -157,6 +158,16 @@ const PatientDetailPage = () => {
             return Array.isArray(data) ? data : (data.results || []);
         }),
         enabled: !!id
+    });
+
+    // Active waiting room entry for this patient (if in clinic)
+    const { data: waitingRoomData, refetch: refetchWaitingRoom } = useQuery({
+        queryKey: ['waiting-room-patient', id],
+        queryFn: () => api.get('/appointments/waiting-room/', { params: { search: `${patient?.first_name} ${patient?.last_name}` } }).then(res => {
+            const entries = Array.isArray(res.data) ? res.data : (res.data.results || []);
+            return entries.find((e: any) => String(e.patient) === String(id) && e.status !== 'COMPLETED') || null;
+        }),
+        enabled: !!patient
     });
 
     const { data: medications } = useQuery({
@@ -257,20 +268,28 @@ const PatientDetailPage = () => {
 
         const paidAmt = inv.payments?.reduce((s: number, p: any) => s + parseFloat(p.amount), 0) || 0;
         const grandTotal = parseFloat(inv.grand_total || inv.total_amount || 0);
+        const subTotal = parseFloat(inv.total_amount || 0);
+
+        const isKRAFinalized = inv.kra_status === 'SYNCED' || !!inv.kra_cu_number;
+        const finalInvoicedAmount = isKRAFinalized ? grandTotal : subTotal;
+        const finalLabel = isKRAFinalized ? 'Total Incl. Tax' : 'Procedure Charges';
 
         const itemsRows = (inv.items || []).map((item: any) => `
             <tr style="border-bottom: 1.5px solid #F1F5F9;">
                 <td style="padding: 12px 15px; font-size: 11px; color: #475569;">${dateStr}</td>
                 <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #1e293b;">${item.tooth_number || '—'}</td>
-                <td style="padding: 12px 15px; font-size: 10px; font-weight: 800; color: #00A8E8; background: #F0F9FF; border-radius: 4px;">${item.procedure_code || '—'}</td>
+                <td style="padding: 12px 15px; font-size: 10px; font-weight: 800; color: #00A8E8; background: #F0F9FF; border-radius: 4px;">${item.procedure_code || item.procedure_code_orig || '—'}</td>
                 <td style="padding: 12px 15px;">
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="width: 8px; height: 8px; border-radius: 50%; background: #00A8E8"></span>
-                        <span style="font-size: 11px; font-weight: 800; color: #0A1B39; text-transform: uppercase;">${item.procedure_name}</span>
+                    <div style="display: flex; align-items: start; flex-direction: column; gap: 4px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="width: 8px; height: 8px; border-radius: 50%; background: #00A8E8"></span>
+                            <span style="font-size: 11px; font-weight: 800; color: #0A1B39; text-transform: uppercase;">${item.description || item.procedure_name || 'Treatment Item'}</span>
+                        </div>
+                        ${item.diagnosis ? `<span style="font-size: 9px; font-weight: 500; color: #64748B; margin-left: 16px;">Diagnosis: ${item.diagnosis}</span>` : ''}
                     </div>
                 </td>
-                <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #0A1B39;">${item.procedure_code || '—'}</td>
-                <td style="padding: 12px 15px; text-align: right; font-size: 12px; font-weight: 900; color: #0A1B39;">${parseFloat(item.cost || 0).toLocaleString()}</td>
+                <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #0A1B39;">${item.procedure_code || item.procedure_code_orig || '—'}</td>
+                <td style="padding: 12px 15px; text-align: right; font-size: 12px; font-weight: 900; color: #0A1B39;">${parseFloat(item.subtotal || item.unit_price || item.cost || 0).toLocaleString()}</td>
             </tr>
         `).join('');
 
@@ -311,6 +330,10 @@ const PatientDetailPage = () => {
                             </div>
                             <div class="clinic-info">
                                 <h1 class="clinic-name">${clinicTitle}</h1>
+                                <div style="font-size: 11px; font-weight: 700; color: #64748B; margin-top: -15px; margin-bottom: 15px; display: flex; justify-content: center; gap: 15px;">
+                                    ${clinicSettings?.kra_pin ? `<span>PIN: <b>${clinicSettings.kra_pin}</b></span>` : ''}
+                                    ${clinicSettings?.vat_number ? `<span>VAT: <b>${clinicSettings.vat_number}</b></span>` : ''}
+                                </div>
                                 <div class="inv-badge">Invoice</div>
                                 <div style="font-size: 18px; font-weight: 900; color: #3078BE; margin-bottom: 5px;">${inv.invoice_number}</div>
                                 <div style="font-size: 11px; font-weight: 700; color: #64748B;">Date: ${dateStr}</div>
@@ -343,7 +366,7 @@ const PatientDetailPage = () => {
                                 <thead>
                                     <tr>
                                         <th>Date</th>
-                                        <th>Tooth/Teeth</th>
+                                        <th>Tooth or Teeth</th>
                                         <th>Code</th>
                                         <th>Description</th>
                                         <th>Coding</th>
@@ -358,8 +381,8 @@ const PatientDetailPage = () => {
 
                         <div class="totals-container">
                             <div class="total-box">
-                                <div class="total-label">Total Incl. Tax</div>
-                                <div class="total-value">${grandTotal.toLocaleString()} Ksh</div>
+                                <div class="total-label">${finalLabel}</div>
+                                <div class="total-value">${finalInvoicedAmount.toLocaleString()} Ksh</div>
                             </div>
                             <div class="total-box" style="border-color: #D1FAE5;">
                                 <div class="total-label" style="background: #D1FAE5; color: #059669;">Amount Paid</div>
@@ -369,11 +392,11 @@ const PatientDetailPage = () => {
 
                         <div class="words-box">
                             <p style="margin: 0 0 8px 0; font-size: 9px; font-weight: 900; color: #D97706; text-transform: uppercase; letter-spacing: 1px;">Invoice Total Amount:</p>
-                            <p style="margin: 0; font-size: 13px; font-weight: 800; color: #92400E; font-style: italic;">${numberToWords(grandTotal)} Only</p>
+                            <p style="margin: 0; font-size: 13px; font-weight: 800; color: #92400E; font-style: italic;">${numberToWords(finalInvoicedAmount)} Only</p>
                         </div>
 
                         <div class="signature-area">
-                            <p style="margin: 0; font-size: 11px; font-weight: 800; color: #64748B;">SIAYA, ${dateStr}</p>
+                            <p style="margin: 0; font-size: 11px; font-weight: 800; color: #64748B;">${clinicSettings?.city || clinicSettings?.address?.split(',')[0] || 'Nairobi'}, ${dateStr}</p>
                             <div class="sig-line"></div>
                             <p style="margin: 8px 0 0 0; font-size: 9px; font-weight: 900; color: #94A3B8; text-transform: uppercase;">Stamp and signature</p>
                         </div>
@@ -409,6 +432,32 @@ const PatientDetailPage = () => {
         onError: () => {
             toast.error("Failed to remove procedure");
         }
+    });
+
+    const completePlanItemMutation = useMutation({
+        mutationFn: ({ itemId, done }: { itemId: number; done: boolean }) =>
+            api.patch(`/treatments/plan-items/${itemId}/`, {
+                status: done ? 'Completed' : 'Pending',
+                completed_date: done ? format(new Date(), 'yyyy-MM-dd') : null
+            }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['treatment-plans', id] });
+            toast.success("Procedure status updated");
+        },
+        onError: () => toast.error("Failed to update procedure status")
+    });
+
+    const releasePatientMutation = useMutation({
+        mutationFn: (entryId: number) =>
+            api.patch(`/appointments/waiting-room/${entryId}/`, { status: 'COMPLETED' }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['waiting-room-patient', id] });
+            queryClient.invalidateQueries({ queryKey: ['patient-appointments', id] });
+            queryClient.invalidateQueries({ queryKey: ['treatment-plans', id] });
+            setReleaseDialogOpen(false);
+            toast.success(`${patient?.first_name} has been released from consultation ✓`);
+        },
+        onError: () => toast.error("Failed to release patient")
     });
 
     const [editingPlanItem, setEditingPlanItem] = useState<any>(null);
@@ -524,7 +573,6 @@ const PatientDetailPage = () => {
     const updateClinicalMutation = useMutation({
         mutationFn: (data: any) => {
             setIsSaving(true);
-            const recordId = clinicalRecord?.id;
 
             // Clean data to remove non-updatable/read-only fields
             const cleanData = { ...data };
@@ -538,11 +586,8 @@ const PatientDetailPage = () => {
                 cleanData.expected_delivery_date = null;
             }
 
-            if (recordId) {
-                return api.patch(`/patients/clinical-records/${recordId}/`, cleanData);
-            } else {
-                return api.post(`/patients/clinical-records/`, { ...cleanData, patient: id });
-            }
+            // Always use the patient ID for the endpoint as the backend handles lookup/creation
+            return api.patch(`/patients/clinical-records/${id}/`, cleanData);
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['clinical-record', id] });
@@ -550,7 +595,8 @@ const PatientDetailPage = () => {
             setTimeout(() => setIsSaving(false), 800);
             toast.success("Clinical record updated successfully");
         },
-        onError: () => {
+        onError: (err: any) => {
+            console.error("Sync error:", err.response?.data || err.message);
             toast.error("Failed to sync change to EHR");
             setIsSaving(false);
         }
@@ -1025,13 +1071,19 @@ const PatientDetailPage = () => {
                                 <th className="px-8 py-5 text-left font-bold">Required Treatment</th>
                                 <th className="px-8 py-5 text-left font-bold">Code</th>
                                 <th className="px-8 py-5 text-right font-bold">Amount</th>
+                                <th className="px-8 py-5 text-center font-bold">Status</th>
                                 <th className="px-8 py-5 text-center font-bold">Actions</th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-50">
                             {allPlanItems.length > 0 ? (
                                 allPlanItems.map((item: any) => (
-                                    <tr key={item.id} className="group hover:bg-slate-50/50 transition-colors">
+                                    <tr key={item.id} className={cn(
+                                        "group transition-colors",
+                                        item.status === 'Completed'
+                                            ? "bg-emerald-50/30 hover:bg-emerald-50/60"
+                                            : "hover:bg-slate-50/50"
+                                    )}>
                                         <td className="px-8 py-6 text-xs font-bold text-slate-500">{format(new Date(item.created || activePlan.created), 'dd/MM/yyyy')}</td>
                                         <td className="px-8 py-6 text-xs font-bold text-[#0A1D37]">
                                             {item.tooth_number ? (
@@ -1058,8 +1110,25 @@ const PatientDetailPage = () => {
                                         <td className="px-8 py-6 text-right font-black text-sm text-[#0A1D37]">
                                             {formatCurrency(item.cost)}
                                         </td>
-                                        <td className="px-8 py-6 text-center">
-                                            <div className="flex items-center justify-center gap-1">
+                                        <td className="px-6 py-6 text-center">
+                                            <div className="flex items-center justify-center gap-1.5">
+                                                {/* Status badge + toggle */}
+                                                <button
+                                                    onClick={() => completePlanItemMutation.mutate({ itemId: item.id, done: item.status !== 'Completed' })}
+                                                    disabled={completePlanItemMutation.isPending}
+                                                    title={item.status === 'Completed' ? 'Mark as Pending' : 'Mark as Done'}
+                                                    className={cn(
+                                                        "flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all active:scale-95",
+                                                        item.status === 'Completed'
+                                                            ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                                                            : "bg-slate-100 text-slate-400 hover:bg-emerald-50 hover:text-emerald-600"
+                                                    )}
+                                                >
+                                                    {item.status === 'Completed'
+                                                        ? <><Check size={11} /> Done</>
+                                                        : <><XCircle size={11} /> Pending</>
+                                                    }
+                                                </button>
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -1108,7 +1177,7 @@ const PatientDetailPage = () => {
                         </tbody>
                         <tfoot className="bg-[#E0F2FE]/40 border-t-[2px] border-[#0A1D37]">
                             <tr>
-                                <td colSpan={5} className="px-8 py-6 text-right text-xs font-bold uppercase text-[#0A1D37] tracking-widest">TOTAL:</td>
+                                <td colSpan={6} className="px-8 py-6 text-right text-xs font-bold uppercase text-[#0A1D37] tracking-widest">TOTAL:</td>
                                 <td className="px-8 py-6 text-right text-lg font-black text-[#0A1D37] tracking-tight">
                                     {formatCurrency(totalPlannedCost)} <span className="text-[10px] ml-1 uppercase opacity-60">Ksh</span>
                                 </td>
@@ -1347,7 +1416,98 @@ const PatientDetailPage = () => {
                     <Clock size={20} className="text-[#00A8E8]" />
                     Waiting Room
                 </Button>
+                {waitingRoomData && (
+                    <Button
+                        onClick={() => setReleaseDialogOpen(true)}
+                        className="h-14 px-10 bg-emerald-500 hover:bg-emerald-600 text-white rounded-[24px] font-black text-[11px] uppercase tracking-[0.2em] shadow-2xl shadow-emerald-200/50 flex items-center gap-4 active:scale-95 transition-all group animate-in fade-in duration-500"
+                    >
+                        <CheckCircle2 size={20} className="group-hover:scale-110 transition-transform" />
+                        Finalize &amp; Release
+                    </Button>
+                )}
             </div>
+
+            {/* ── Finalize & Release Dialog ───────────────────────────────────── */}
+            <Dialog open={releaseDialogOpen} onOpenChange={setReleaseDialogOpen}>
+                <DialogContent className="max-w-[500px] rounded-[36px] p-0 overflow-hidden border-0 shadow-2xl bg-white">
+                    <DialogHeader className="p-8 pb-5 bg-gradient-to-br from-emerald-50 to-teal-50 border-b border-emerald-100">
+                        <DialogTitle className="text-xl font-black tracking-tight flex items-center gap-4 text-[#0A1D37]">
+                            <div className="w-14 h-14 rounded-2xl bg-white flex items-center justify-center text-emerald-500 shadow-sm border border-emerald-100">
+                                <CheckCircle2 size={28} />
+                            </div>
+                            <div>
+                                <p className="leading-tight">Finalize Consultation</p>
+                                <DialogDescription className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-0.5">
+                                    {patient?.first_name} {patient?.last_name}
+                                </DialogDescription>
+                            </div>
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="p-8 space-y-6">
+                        <div className="space-y-3">
+                            <p className="text-[10px] font-black uppercase text-slate-400 tracking-widest">Procedures this visit</p>
+                            {allPlanItems.length === 0 ? (
+                                <div className="p-4 rounded-2xl bg-slate-50 text-sm font-bold text-slate-400 text-center">No procedures on record</div>
+                            ) : (
+                                <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1">
+                                    {allPlanItems.map((item: any) => (
+                                        <div key={item.id} className={cn(
+                                            "flex items-center justify-between p-4 rounded-2xl border transition-all",
+                                            item.status === 'Completed'
+                                                ? "bg-emerald-50/50 border-emerald-100"
+                                                : "bg-slate-50/50 border-slate-100"
+                                        )}>
+                                            <div className="flex items-center gap-3">
+                                                <div className={cn(
+                                                    "w-2.5 h-2.5 rounded-full flex-shrink-0",
+                                                    item.status === 'Completed' ? "bg-emerald-400" : "bg-slate-300"
+                                                )} />
+                                                <div>
+                                                    <p className="text-xs font-black text-[#0A1D37] uppercase">{item.procedure_name}</p>
+                                                    {item.tooth_number && <p className="text-[10px] text-slate-400 font-bold">Tooth {item.tooth_number}</p>}
+                                                </div>
+                                            </div>
+                                            <button
+                                                onClick={() => completePlanItemMutation.mutate({ itemId: item.id, done: item.status !== 'Completed' })}
+                                                disabled={completePlanItemMutation.isPending}
+                                                className={cn(
+                                                    "text-[10px] font-black uppercase tracking-widest px-4 py-2 rounded-xl transition-all active:scale-95",
+                                                    item.status === 'Completed'
+                                                        ? "bg-emerald-100 text-emerald-700 hover:bg-emerald-200"
+                                                        : "bg-white border border-slate-200 text-slate-500 hover:border-emerald-300 hover:text-emerald-600"
+                                                )}
+                                            >
+                                                {item.status === 'Completed' ? '✓ Done' : 'Mark Done'}
+                                            </button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-100 flex gap-3">
+                            <AlertTriangle size={16} className="text-amber-500 flex-shrink-0 mt-0.5" />
+                            <p className="text-xs font-bold text-amber-700 leading-relaxed">
+                                Releasing the patient marks the consultation <strong>Completed</strong>, removes them from the active waiting room, and auto-syncs the linked appointment.
+                            </p>
+                        </div>
+                    </div>
+                    <div className="p-8 pt-0 flex justify-end gap-3">
+                        <Button variant="ghost" onClick={() => setReleaseDialogOpen(false)} className="h-11 px-7 rounded-xl font-black text-[11px] uppercase tracking-widest text-slate-400 hover:bg-slate-100">
+                            Cancel
+                        </Button>
+                        <Button
+                            onClick={() => waitingRoomData && releasePatientMutation.mutate(waitingRoomData.id)}
+                            disabled={releasePatientMutation.isPending}
+                            className="h-11 px-9 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-[11px] uppercase tracking-widest shadow-lg shadow-emerald-100 active:scale-95 transition-all"
+                        >
+                            {releasePatientMutation.isPending
+                                ? <><Loader2 size={14} className="mr-2 animate-spin" /> Releasing...</>
+                                : <><CheckCircle2 size={14} className="mr-2" /> Release Patient</>
+                            }
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* 3. Clinical Hub (Tabs) */}
             <Card className="rounded-[40px] border-0 shadow-2xl shadow-slate-200/50 bg-white overflow-hidden p-0 border-t border-slate-50 transition-all">
@@ -1570,12 +1730,12 @@ const PatientDetailPage = () => {
                                 {/* 1. Chief Complaint / Notes */}
                                 <AccordionItem value="complaint" className="border-0 bg-[#F9FAFB]/50 rounded-[32px] overflow-hidden">
                                     <AccordionTrigger className="px-8 h-16 hover:no-underline hover:bg-slate-50 transition-colors border-0">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-[#00A8E8]">
+                                        <span className="flex items-center gap-4 text-left">
+                                            <span className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-[#00A8E8]">
                                                 <Edit2 size={18} />
-                                            </div>
+                                            </span>
                                             <span className="font-black text-xs text-[#0A1D37] uppercase tracking-[0.2em]">Chief Complaint / Notes</span>
-                                        </div>
+                                        </span>
                                     </AccordionTrigger>
                                     <AccordionContent className="p-8 pt-4 space-y-6 bg-white mx-1.5 mb-1.5 rounded-b-[30px]">
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -1595,12 +1755,12 @@ const PatientDetailPage = () => {
                                 {/* 2. Medical History */}
                                 <AccordionItem value="medical" className="border-0 bg-[#F9FAFB]/50 rounded-[32px] overflow-hidden">
                                     <AccordionTrigger className="px-8 h-16 hover:no-underline hover:bg-slate-50 transition-colors border-0">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-rose-500">
+                                        <span className="flex items-center gap-4 text-left">
+                                            <span className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-rose-500">
                                                 <Heart size={18} />
-                                            </div>
+                                            </span>
                                             <span className="font-black text-xs text-[#0A1D37] uppercase tracking-[0.2em]">Medical History</span>
-                                        </div>
+                                        </span>
                                     </AccordionTrigger>
                                     <AccordionContent className="p-10 pt-6 space-y-12 bg-white mx-1.5 mb-1.5 rounded-b-[30px]">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1676,12 +1836,12 @@ const PatientDetailPage = () => {
                                 {/* 3. Allergies */}
                                 <AccordionItem value="allergies" className="border-0 bg-[#F9FAFB]/50 rounded-[32px] overflow-hidden">
                                     <AccordionTrigger className="px-8 h-16 hover:no-underline hover:bg-slate-50 transition-colors border-0">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-orange-500">
+                                        <span className="flex items-center gap-4 text-left">
+                                            <span className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-orange-500">
                                                 <AlertTriangle size={18} />
-                                            </div>
+                                            </span>
                                             <span className="font-black text-xs text-[#0A1D37] uppercase tracking-[0.2em]">Allergies</span>
-                                        </div>
+                                        </span>
                                     </AccordionTrigger>
                                     <AccordionContent className="p-10 pt-6 space-y-10 bg-white mx-1.5 mb-1.5 rounded-b-[30px]">
                                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1708,12 +1868,12 @@ const PatientDetailPage = () => {
                                 {/* 4. Dental History */}
                                 <AccordionItem value="dental" className="border-0 bg-[#F9FAFB]/50 rounded-[32px] overflow-hidden">
                                     <AccordionTrigger className="px-8 h-16 hover:no-underline hover:bg-slate-50 transition-colors border-0">
-                                        <div className="flex items-center gap-4">
-                                            <div className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-purple-500">
+                                        <span className="flex items-center gap-4 text-left">
+                                            <span className="w-9 h-9 rounded-xl bg-white shadow-sm flex items-center justify-center text-purple-500">
                                                 <Stethoscope size={18} />
-                                            </div>
+                                            </span>
                                             <span className="font-black text-xs text-[#0A1D37] uppercase tracking-[0.2em]">Dental History</span>
-                                        </div>
+                                        </span>
                                     </AccordionTrigger>
                                     <AccordionContent className="p-10 pt-6 space-y-12 bg-white mx-1.5 mb-1.5 rounded-b-[30px]">
                                         <div className="pb-4 border-b border-slate-50">
@@ -1908,7 +2068,7 @@ const PatientDetailPage = () => {
                                 <Button
                                     disabled={!activePlan}
                                     onClick={() => {
-                                        api.post(`/ finances / invoices / create - from - plan / `, { plan_id: activePlan.id })
+                                        api.post('/finances/invoices/create-from-plan/', { plan_id: activePlan.id })
                                             .then(() => {
                                                 queryClient.invalidateQueries({ queryKey: ['patient-invoices', id] });
                                                 toast.success("Invoice generated successfully from treatment plan");
@@ -2038,7 +2198,9 @@ const PatientDetailPage = () => {
                                                             </Badge>
                                                         </td>
                                                         <td className="px-8 py-6">
-                                                            <span className="text-xs font-bold text-slate-400 uppercase tracking-tighter">{p.reference || '—'}</span>
+                                                            <span className="text-xs font-bold text-slate-400 uppercase tracking-tighter">
+                                                                {p.method === 'CASH' ? 'N/A (Cash)' : (p.transaction_id || p.reference || '—')}
+                                                            </span>
                                                         </td>
                                                         <td className="px-8 py-6 text-right">
                                                             <div className="flex items-center justify-end gap-3">

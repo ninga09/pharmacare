@@ -46,6 +46,9 @@ class InvoiceViewSet(viewsets.ModelViewSet):
                 InvoiceItem.objects.create(
                     invoice=invoice,
                     procedure=item.procedure,
+                    procedure_code=item.procedure.code if item.procedure else 'PRC',
+                    tooth_number=item.tooth_number,
+                    diagnosis=item.diagnosis,
                     description=item.procedure.name,
                     quantity=1,
                     unit_price=item.cost,
@@ -241,73 +244,82 @@ class FinanceStatsView(viewsets.ViewSet):
         start_date = request.query_params.get('start_date')
         end_date = request.query_params.get('end_date')
         
-        if not start_date or not end_date:
-            today = timezone.now().date()
-            start_date = today
-            end_date = today
+        date_filter = Q()
+        expense_filter = Q()
+        invoice_filter = Q()
+        
+        if start_date and end_date:
+            date_filter = Q(date__date__range=[start_date, end_date])
+            expense_filter = Q(date__range=[start_date, end_date])
+            invoice_filter = Q(created__date__range=[start_date, end_date])
 
-        total_revenue = Payment.objects.filter(date__date__range=[start_date, end_date]).aggregate(total=Sum('amount'))['total'] or 0
-        total_expenses = Expense.objects.filter(date__range=[start_date, end_date]).aggregate(total=Sum('amount'))['total'] or 0
+        total_revenue = Payment.objects.filter(date_filter).aggregate(total=Sum('amount'))['total'] or 0
+        total_expenses = Expense.objects.filter(expense_filter).aggregate(total=Sum('amount'))['total'] or 0
         
         # Breakdown by Doctor
-        payments_in_period = Payment.objects.filter(date__date__range=[start_date, end_date])
+        payments_in_period = Payment.objects.filter(date_filter).select_related('invoice', 'invoice__treatment_plan', 'invoice__treatment_plan__dentist')
         doctor_breakdown = {}
         for p in payments_in_period:
-            dentist = p.invoice.treatment_plan.dentist if p.invoice.treatment_plan else None
+            dentist = p.invoice.treatment_plan.dentist if p.invoice and p.invoice.treatment_plan else None
             name = dentist.get_full_name() if dentist else "Unknown / Clinic"
             doctor_breakdown[name] = doctor_breakdown.get(name, 0) + float(p.amount)
         
         # Breakdown by Procedure
-        invoices_in_period = Invoice.objects.filter(created__date__range=[start_date, end_date])
+        invoices_in_period = Invoice.objects.filter(invoice_filter)
         from .models import InvoiceItem
-        procedure_breakdown = {}
-        items = InvoiceItem.objects.filter(invoice__in=invoices_in_period)
+        procedure_data = {}
+        items = InvoiceItem.objects.filter(invoice__in=invoices_in_period).select_related('procedure', 'procedure__category')
         for item in items:
-            name = item.procedure.name if item.procedure else "General Item"
-            procedure_breakdown[name] = procedure_breakdown.get(name, 0) + float(item.subtotal)
-
-        # Journal: Revenue vs Expenses per date in period
-        journal_data = {}
+            p_id = item.procedure.id if item.procedure else 0
+            if p_id not in procedure_data:
+                procedure_data[p_id] = {
+                    'name': item.procedure.name if item.procedure else "General Item",
+                    'category': item.procedure.category.name if (item.procedure and item.procedure.category) else "Uncategorized",
+                    'count': 0,
+                    'total': 0
+                }
+            procedure_data[p_id]['count'] += 1
+            procedure_data[p_id]['total'] += float(item.subtotal)
         
-        # Populate with revenue
+        procedure_breakdown = list(procedure_data.values())
+        procedure_breakdown.sort(key=lambda x: x['total'], reverse=True)
+
+        # Journal Data
+        journal_data = {}
         for p in payments_in_period:
             d_str = p.date.strftime('%Y-%m-%d')
             if d_str not in journal_data:
                 journal_data[d_str] = {'revenue': 0, 'expenses': 0}
             journal_data[d_str]['revenue'] += float(p.amount)
             
-        # Populate with expenses
-        expenses_in_period = Expense.objects.filter(date__range=[start_date, end_date])
+        expenses_in_period = Expense.objects.filter(expense_filter)
         for e in expenses_in_period:
             d_str = e.date.strftime('%Y-%m-%d')
             if d_str not in journal_data:
                 journal_data[d_str] = {'revenue': 0, 'expenses': 0}
             journal_data[d_str]['expenses'] += float(e.amount)
             
-        # Convert to list and sort
-        journal_list = []
-        for d, vals in journal_data.items():
-            journal_list.append({
-                'date': d,
-                'revenue': vals['revenue'],
-                'expenses': vals['expenses'],
-                'balance': vals['revenue'] - vals['expenses']
-            })
+        journal_list = [
+            {'date': d, 'revenue': v['revenue'], 'expenses': v['expenses'], 'balance': v['revenue'] - v['expenses']}
+            for d, v in journal_data.items()
+        ]
         journal_list.sort(key=lambda x: x['date'], reverse=True)
 
-        # Treasury Stats
-        all_revenue = Payment.objects.filter(date__date__lte=end_date).aggregate(total=Sum('amount'))['total'] or 0
-        all_expenses = Expense.objects.filter(date__lte=end_date).aggregate(total=Sum('amount'))['total'] or 0
-        cash_register = all_revenue - all_expenses
-        
+        # Totals
+        # If all time, cumulative is same as total. If period, cumulative is up to end_date.
+        if start_date and end_date:
+            cumulative_revenue = Payment.objects.filter(date__date__lte=end_date).aggregate(total=Sum('amount'))['total'] or 0
+            cumulative_expenses = Expense.objects.filter(date__lte=end_date).aggregate(total=Sum('amount'))['total'] or 0
+        else:
+            cumulative_revenue = Payment.objects.aggregate(total=Sum('amount'))['total'] or 0
+            cumulative_expenses = Expense.objects.aggregate(total=Sum('amount'))['total'] or 0
+            
+        cash_register = cumulative_revenue - cumulative_expenses
         bank_accounts = BankAccount.objects.all()
         total_bank_balance = bank_accounts.aggregate(total=Sum('balance'))['total'] or 0
 
         return Response({
-            'period': {
-                'start_date': start_date,
-                'end_date': end_date,
-            },
+            'period': {'start_date': start_date, 'end_date': end_date},
             'stats': {
                 'revenue': total_revenue,
                 'expenses': total_expenses,
@@ -317,7 +329,7 @@ class FinanceStatsView(viewsets.ViewSet):
             },
             'breakdowns': {
                 'by_doctor': [{'name': k, 'amount': v} for k, v in doctor_breakdown.items()],
-                'by_procedure': [{'name': k, 'amount': v} for k, v in procedure_breakdown.items()]
+                'by_procedure': procedure_breakdown
             },
             'journal': journal_list,
             'bank_accounts': BankAccountSerializer(bank_accounts, many=True).data

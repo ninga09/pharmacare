@@ -21,12 +21,14 @@ import PermissionGuard from './components/auth/PermissionGuard'
 import BackupPage from './pages/admin/BackupPage'
 import { ShieldCheck } from 'lucide-react'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Toaster } from 'sonner'
 
 function App() {
     const { isAuthenticated } = useAuthStore()
 
     return (
         <TooltipProvider>
+            <Toaster position="top-right" richColors />
             <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                 <Routes>
                     <Route path="/login" element={!isAuthenticated ? <LoginPage /> : <Navigate to="/" />} />

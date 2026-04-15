@@ -62,6 +62,9 @@ class Invoice(TimeStampedModel):
 class InvoiceItem(TimeStampedModel):
     invoice = models.ForeignKey(Invoice, related_name='items', on_delete=models.CASCADE)
     procedure = models.ForeignKey('treatments.Procedure', on_delete=models.CASCADE, null=True, blank=True)
+    procedure_code = models.CharField(max_length=50, blank=True, null=True)
+    tooth_number = models.CharField(max_length=50, blank=True, null=True)
+    diagnosis = models.CharField(max_length=255, blank=True, null=True)
     description = models.CharField(max_length=255) # Populated from procedure name
     quantity = models.PositiveIntegerField(default=1)
     unit_price = models.DecimalField(max_digits=12, decimal_places=2)

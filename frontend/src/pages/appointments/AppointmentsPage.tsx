@@ -53,6 +53,7 @@ import {
 import api from '@/api/axios'
 import { cn } from '@/lib/utils'
 import { useAuthStore } from '@/store/authStore'
+import { toast } from 'sonner'
 
 // ── Status helpers ─────────────────────────────────────────────────────────────
 const STATUS_STYLES: Record<string, string> = {
@@ -135,26 +136,32 @@ const AppointmentsPage = () => {
     const { data: appointmentsResponse, isLoading } = useQuery({
         queryKey: ['appointments'],
         queryFn: async () => {
-            const res = await api.get('appointments/')
+            const res = await api.get('appointments/', { params: { page_size: 1000 } })
             return res.data
         }
     })
-    const appointments: any[] = appointmentsResponse?.results || []
+    const appointments: any[] = appointmentsResponse?.results || (Array.isArray(appointmentsResponse) ? appointmentsResponse : [])
 
     // ── Mutations ──────────────────────────────────────────────────────────────
     const mutation = useMutation({
         mutationFn: async (data: any) => {
+            const patientId = selectedPatient?.id || activeAppt?.patient;
+            if (!patientId) {
+                throw new Error("Please select a patient first.");
+            }
+
             const dateStr = format(currentDate, 'yyyy-MM-dd')
             const start = new Date(`${dateStr}T${data.time}:00`)
             const end = new Date(start.getTime() + parseInt(data.duration) * 60000)
             const payload = {
-                patient: selectedPatient?.id || activeAppt?.patient,
+                patient: patientId,
                 dentist: user?.id,
                 start_time: start.toISOString(),
                 end_time: end.toISOString(),
                 status: data.status,
                 reason: data.reason
             }
+            console.log("Saving Appointment Payload:", payload);
             if (activeAppt && isEditApptOpen) return api.patch(`appointments/${activeAppt.id}/`, payload)
             return api.post('appointments/', payload)
         },
@@ -163,6 +170,27 @@ const AppointmentsPage = () => {
             setIsNewApptOpen(false); setIsEditApptOpen(false)
             setActiveAppt(null); setSelectedPatient(null)
             setForm({ time: '09:00', duration: '45', status: 'SCHEDULED', reason: '' })
+            toast.success("Appointment saved successfully")
+        },
+        onError: (err: any) => {
+            console.error("Appointment Save Error:", err.response?.data);
+            const data = err.response?.data;
+            let msg = "Failed to save appointment.";
+
+            if (typeof data === 'string') {
+                msg = data;
+            } else if (Array.isArray(data)) {
+                msg = data[0];
+            } else if (typeof data === 'object' && data !== null) {
+                const firstKey = Object.keys(data)[0];
+                const firstError = data[firstKey];
+                if (firstKey === 'non_field_errors') {
+                    msg = Array.isArray(firstError) ? firstError[0] : String(firstError);
+                } else {
+                    msg = Array.isArray(firstError) ? `${firstKey}: ${firstError[0]}` : `${firstKey}: ${String(firstError)}`;
+                }
+            }
+            toast.error(msg);
         }
     })
 
@@ -229,6 +257,11 @@ const AppointmentsPage = () => {
             setShowCreatePatient(false)
             setNewPatientForm({ first_name: '', last_name: '', phone_number: '', gender: '', date_of_birth: '' })
             setPatientSearch('')
+            toast.success("Patient registered and selected")
+        },
+        onError: (err: any) => {
+            const msg = err.response?.data ? JSON.stringify(err.response.data) : "Failed to register patient.";
+            toast.error(msg);
         }
     })
 

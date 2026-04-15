@@ -21,6 +21,18 @@ class AppointmentViewSet(viewsets.ModelViewSet):
     filterset_fields = ['patient', 'dentist', 'status']
     search_fields = ['patient__first_name', 'patient__last_name', 'dentist__first_name', 'dentist__last_name']
     ordering_fields = ['start_time', 'created']
+    
+    def perform_create(self, serializer):
+        # Automatically set dentist to current user if not provided
+        # This prevents 400 errors if user session is briefly unavailable on frontend
+        dentist = serializer.validated_data.get('dentist')
+        if not dentist and self.request.user.is_authenticated:
+            dentist = self.request.user
+            
+        serializer.save(
+            dentist=dentist,
+            created_by=self.request.user if self.request.user.is_authenticated else None
+        )
 
     @action(detail=False, methods=['get'])
     def daily(self, request):

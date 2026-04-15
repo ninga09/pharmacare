@@ -72,8 +72,25 @@ export const AddAppointmentDialog = ({
                 notes: ''
             });
         },
-        onError: () => {
-            toast.error("Failed to schedule appointment. Check for scheduling conflicts.");
+        onError: (err: any) => {
+            console.error("Add Appointment Error:", err.response?.data);
+            const data = err.response?.data;
+            let msg = "Failed to schedule appointment.";
+
+            if (typeof data === 'string') {
+                msg = data;
+            } else if (Array.isArray(data)) {
+                msg = data[0];
+            } else if (typeof data === 'object' && data !== null) {
+                const firstKey = Object.keys(data)[0];
+                const firstError = data[firstKey];
+                if (firstKey === 'non_field_errors') {
+                    msg = Array.isArray(firstError) ? firstError[0] : String(firstError);
+                } else {
+                    msg = Array.isArray(firstError) ? `${firstKey}: ${firstError[0]}` : `${firstKey}: ${String(firstError)}`;
+                }
+            }
+            toast.error(msg);
         }
     });
 

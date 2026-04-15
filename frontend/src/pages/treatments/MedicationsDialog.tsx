@@ -94,7 +94,7 @@ const MedicationsDialog = ({ open, onOpenChange }: MedicationsDialogProps) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-5xl rounded-[40px] p-0 overflow-hidden border-0 shadow-2xl bg-white">
+            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col rounded-[40px] p-0 overflow-hidden border-0 shadow-2xl bg-white">
                 <DialogHeader className="p-8 pb-4 border-b border-gray-100 flex flex-row items-center justify-between">
                     <div className="flex items-center gap-3 text-left">
                         <div className="w-10 h-10 rounded-xl bg-rose-50 flex items-center justify-center text-rose-500">
@@ -110,7 +110,7 @@ const MedicationsDialog = ({ open, onOpenChange }: MedicationsDialogProps) => {
                     </button>
                 </DialogHeader>
 
-                <div className="p-8 space-y-6">
+                <div className="flex-1 overflow-y-auto p-8 space-y-6">
                     <div className="flex items-center justify-between">
                         <p className="text-xs font-bold text-slate-500">
                             These medications appear in the dropdown when creating a prescription.
@@ -298,12 +298,19 @@ const MedicationsDialog = ({ open, onOpenChange }: MedicationsDialogProps) => {
                     </div>
                 </div>
 
-                <DialogFooter className="p-6 bg-slate-50 flex items-center justify-end">
+                <DialogFooter className="p-8 bg-slate-50 flex items-center justify-end gap-3 border-t border-gray-100">
+                    <Button
+                        variant="outline"
+                        onClick={() => onOpenChange(false)}
+                        className="h-12 px-8 rounded-2xl border-slate-200 text-slate-500 font-black text-[10px] uppercase tracking-widest hover:bg-white transition-all shadow-sm"
+                    >
+                        Cancel
+                    </Button>
                     <Button
                         onClick={() => onOpenChange(false)}
-                        className="h-11 px-10 rounded-2xl bg-white border border-slate-200 text-slate-600 font-bold hover:bg-white/80 transition-all font-black text-[10px] uppercase tracking-widest"
+                        className="h-12 px-10 rounded-2xl bg-[#00A8E8] hover:bg-[#0096D1] text-white font-black text-[10px] uppercase tracking-widest shadow-xl shadow-blue-100 transition-all active:scale-95"
                     >
-                        Close
+                        Confirm & Done
                     </Button>
                 </DialogFooter>
             </DialogContent>

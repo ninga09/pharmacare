@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.db.models import Sum
 from apps.patients.models import Patient
 from apps.appointments.models import Appointment, WaitingRoomEntry
-from apps.finances.models import Invoice
+from apps.finances.models import Payment
 
 class DashboardSummaryView(APIView):
     permission_classes = [IsAuthenticated]
@@ -15,18 +15,24 @@ class DashboardSummaryView(APIView):
         start_of_month = today.replace(day=1)
         
         # Stats
-        total_patients = Patient.objects.count()
+        total_patients = Patient.objects.filter(is_archived=False).count()
         today_appointments = Appointment.objects.filter(start_time__date=today).count()
-        waiting_count = WaitingRoomEntry.objects.exclude(status='COMPLETED').count()
         
-        revenue = Invoice.objects.filter(
-            created__date__gte=start_of_month
-        ).aggregate(total=Sum('grand_total'))['total'] or 0
+        # Truly "Waiting" count (excludes those in consultation or finished)
+        waiting_count = WaitingRoomEntry.objects.filter(
+            status__in=['WAITING', 'CALLED', 'X_RAY', 'LAB']
+        ).count()
+        
+        revenue = Payment.objects.filter(
+            date__date__gte=start_of_month
+        ).aggregate(total=Sum('amount'))['total'] or 0
 
         # Data for sections
-        recent_patients = Patient.objects.order_by('-created')[:5]
-        today_appts_list = Appointment.objects.filter(start_time__date=today).order_by('start_time')[:5]
-        waiting_list = WaitingRoomEntry.objects.exclude(status='COMPLETED').order_by('arrival_time')[:10]
+        recent_patients = Patient.objects.filter(is_archived=False).order_by('-created')[:5]
+        today_appts_list = Appointment.objects.filter(start_time__date=today).select_related('patient').order_by('start_time')[:10]
+        waiting_list = WaitingRoomEntry.objects.filter(
+            status__in=['WAITING', 'CALLED', 'X_RAY', 'LAB', 'IN_CONSULTATION']
+        ).select_related('patient').order_by('arrival_time')[:10]
 
         return Response({
             'stats': {
@@ -39,8 +45,8 @@ class DashboardSummaryView(APIView):
                 {
                     'id': p.id,
                     'no': f"P-{p.id:05d}",
-                    'name': f"{p.first_name} {p.last_name}",
-                    'phone': p.phone_number,
+                    'name': str(p),
+                    'phone': p.phone_number or '-',
                     'city': p.address.split(',')[0] if p.address else '-',
                     'created_on': p.created.strftime('%d/%m/%Y')
                 } for p in recent_patients
@@ -48,17 +54,18 @@ class DashboardSummaryView(APIView):
             'today_appointments_list': [
                 {
                     'id': a.id,
-                    'patient': f"{a.patient.first_name} {a.patient.last_name}",
-                    'time': a.start_time.strftime('%H:%M'),
-                    'status': a.status
+                    'patient': str(a.patient),
+                    'time': timezone.localtime(a.start_time).strftime('%H:%M'),
+                    'status': a.status,
+                    'reason': a.reason or 'General Checkup'
                 } for a in today_appts_list
             ],
             'waiting_list': [
                 {
                     'id': w.id,
                     'patient_id': w.patient.id,
-                    'name': f"{w.patient.first_name} {w.patient.last_name}",
-                    'arrived_at': w.arrival_time.strftime('%H:%M'),
+                    'name': str(w.patient),
+                    'arrived_at': timezone.localtime(w.arrival_time).strftime('%H:%M'),
                     'status': w.status
                 } for w in waiting_list
             ]

@@ -20,8 +20,8 @@ const formatCurrency = (val: any) => {
     return `${num.toLocaleString('en-KE', { minimumFractionDigits: 0 })} Ksh`
 }
 
-// ─── Add Payment Dialog ──────────────────────────────────────────────────────
-const AddPaymentDialog = ({ invoice, open, onOpenChange, onSuccess }: any) => {
+// ─── Add Invoice Payment Dialog ──────────────────────────────────────────────
+const AddInvoicePaymentDialog = ({ invoice, open, onOpenChange, onSuccess }: any) => {
     const [formData, setFormData] = useState({
         date: format(new Date(), 'yyyy-MM-dd'),
         amount: '',
@@ -92,7 +92,14 @@ const AddPaymentDialog = ({ invoice, open, onOpenChange, onSuccess }: any) => {
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-widest ml-1">Payment Method</Label>
-                            <select className="w-full h-12 px-4 rounded-xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all focus:ring-2 focus:ring-blue-100/50 appearance-none cursor-pointer" value={formData.method} onChange={e => setFormData({ ...formData, method: e.target.value })}>
+                            <select
+                                className="w-full h-12 px-4 rounded-xl border border-gray-100 bg-slate-50/50 font-bold text-sm outline-none focus:bg-white transition-all focus:ring-2 focus:ring-blue-100/50 appearance-none cursor-pointer"
+                                value={formData.method}
+                                onChange={e => {
+                                    const m = e.target.value;
+                                    setFormData({ ...formData, method: m, transaction_id: m === 'CASH' ? '' : formData.transaction_id });
+                                }}
+                            >
                                 <option value="CASH">Cash</option>
                                 <option value="MPESA">M-Pesa</option>
                                 <option value="CARD">Card</option>
@@ -102,7 +109,16 @@ const AddPaymentDialog = ({ invoice, open, onOpenChange, onSuccess }: any) => {
                         </div>
                         <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-widest ml-1">Reference ID</Label>
-                            <Input placeholder="Mpesa Code / Ref No..." className="h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white transition-all ring-offset-0 focus:ring-2 focus:ring-blue-100/50" value={formData.transaction_id} onChange={e => setFormData({ ...formData, transaction_id: e.target.value })} />
+                            <Input
+                                placeholder={formData.method === 'CASH' ? "N/A (Cash)" : "Mpesa Code / Ref No..."}
+                                className={cn(
+                                    "h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold transition-all ring-offset-0 focus:ring-2 focus:ring-blue-100/50",
+                                    formData.method === 'CASH' ? "opacity-30 cursor-not-allowed" : "focus:bg-white"
+                                )}
+                                value={formData.transaction_id}
+                                disabled={formData.method === 'CASH'}
+                                onChange={e => setFormData({ ...formData, transaction_id: e.target.value })}
+                            />
                         </div>
                     </div>
                 </div>
@@ -187,20 +203,28 @@ const InvoicesPage = () => {
 
         const paidAmt = inv.payments?.reduce((s: number, p: any) => s + parseFloat(p.amount), 0) || 0;
         const grandTotal = parseFloat(inv.grand_total || 0);
+        const subTotal = parseFloat(inv.total_amount || 0);
+
+        const isKRAFinalized = inv.kra_status === 'SYNCED' || !!inv.kra_cu_number;
+        const finalInvoicedAmount = isKRAFinalized ? grandTotal : subTotal;
+        const finalLabel = isKRAFinalized ? 'Total Incl. Tax' : 'Procedure Charges';
 
         const itemsRows = (inv.items || []).map((item: any) => `
             <tr style="border-bottom: 1.5px solid #F1F5F9;">
                 <td style="padding: 12px 15px; font-size: 11px; color: #475569;">${dateStr}</td>
                 <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #1e293b;">${item.tooth_number || '—'}</td>
-                <td style="padding: 12px 15px; font-size: 10px; font-weight: 800; color: #00A8E8; background: #F0F9FF; border-radius: 4px;">${item.procedure_code || '—'}</td>
+                <td style="padding: 12px 15px; font-size: 10px; font-weight: 800; color: #00A8E8; background: #F0F9FF; border-radius: 4px;">${item.procedure_code || item.procedure_code_orig || '—'}</td>
                 <td style="padding: 12px 15px;">
-                    <div style="display: flex; align-items: center; gap: 8px;">
-                        <span style="width: 8px; height: 8px; border-radius: 50%; background: #00A8E8"></span>
-                        <span style="font-size: 11px; font-weight: 800; color: #0A1B39; text-transform: uppercase;">${item.procedure_name}</span>
+                    <div style="display: flex; align-items: start; flex-direction: column; gap: 4px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="width: 8px; height: 8px; border-radius: 50%; background: #00A8E8"></span>
+                            <span style="font-size: 11px; font-weight: 800; color: #0A1B39; text-transform: uppercase;">${item.description || item.procedure_name || 'Treatment Item'}</span>
+                        </div>
+                        ${item.diagnosis ? `<span style="font-size: 9px; font-weight: 500; color: #64748B; margin-left: 16px;">Diagnosis: ${item.diagnosis}</span>` : ''}
                     </div>
                 </td>
-                <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #0A1B39;">${item.procedure_code || '—'}</td>
-                <td style="padding: 12px 15px; text-align: right; font-size: 12px; font-weight: 900; color: #0A1B39;">${parseFloat(item.cost || 0).toLocaleString()}</td>
+                <td style="padding: 12px 15px; font-size: 11px; font-weight: 800; color: #0A1B39;">${item.procedure_code || item.procedure_code_orig || '—'}</td>
+                <td style="padding: 12px 15px; text-align: right; font-size: 12px; font-weight: 900; color: #0A1B39;">${parseFloat(item.subtotal || item.unit_price || item.cost || 0).toLocaleString()}</td>
             </tr>
         `).join('');
 
@@ -241,6 +265,10 @@ const InvoicesPage = () => {
                             </div>
                             <div class="clinic-info">
                                 <h1 class="clinic-name">${clinicTitle}</h1>
+                                <div style="font-size: 11px; font-weight: 700; color: #64748B; margin-top: -15px; margin-bottom: 15px; display: flex; justify-content: center; gap: 15px;">
+                                    ${clinicSettings?.kra_pin ? `<span>PIN: <b>${clinicSettings.kra_pin}</b></span>` : ''}
+                                    ${clinicSettings?.vat_number ? `<span>VAT: <b>${clinicSettings.vat_number}</b></span>` : ''}
+                                </div>
                                 <div class="inv-badge">Invoice</div>
                                 <div style="font-size: 18px; font-weight: 900; color: #3078BE; margin-bottom: 5px;">${inv.invoice_number}</div>
                                 <div style="font-size: 11px; font-weight: 700; color: #64748B;">Date: ${dateStr}</div>
@@ -272,8 +300,8 @@ const InvoicesPage = () => {
                             <table>
                                 <thead>
                                     <tr>
-                                        <th>Date</th>
-                                        <th>Tooth/Teeth</th>
+                                         <th>Date</th>
+                                        <th>Tooth or Teeth</th>
                                         <th>Code</th>
                                         <th>Description</th>
                                         <th>Coding</th>
@@ -288,8 +316,8 @@ const InvoicesPage = () => {
 
                         <div class="totals-container">
                             <div class="total-box">
-                                <div class="total-label">Total Incl. Tax</div>
-                                <div class="total-value">${grandTotal.toLocaleString()} Ksh</div>
+                                <div class="total-label">${finalLabel}</div>
+                                <div class="total-value">${finalInvoicedAmount.toLocaleString()} Ksh</div>
                             </div>
                             <div class="total-box" style="border-color: #D1FAE5;">
                                 <div class="total-label" style="background: #D1FAE5; color: #059669;">Amount Paid</div>
@@ -299,11 +327,11 @@ const InvoicesPage = () => {
 
                         <div class="words-box">
                             <p style="margin: 0 0 8px 0; font-size: 9px; font-weight: 900; color: #D97706; text-transform: uppercase; letter-spacing: 1px;">Invoice Total Amount:</p>
-                            <p style="margin: 0; font-size: 13px; font-weight: 800; color: #92400E; font-style: italic;">${numberToWords(grandTotal)} Only</p>
+                            <p style="margin: 0; font-size: 13px; font-weight: 800; color: #92400E; font-style: italic;">${numberToWords(finalInvoicedAmount)} Only</p>
                         </div>
 
                         <div class="signature-area">
-                            <p style="margin: 0; font-size: 11px; font-weight: 800; color: #64748B;">SIAYA, ${dateStr}</p>
+                            <p style="margin: 0; font-size: 11px; font-weight: 800; color: #64748B;">${clinicSettings?.city || clinicSettings?.address?.split(',')[0] || 'Nairobi'}, ${dateStr}</p>
                             <div class="sig-line"></div>
                             <p style="margin: 8px 0 0 0; font-size: 9px; font-weight: 900; color: #94A3B8; text-transform: uppercase;">Stamp and signature</p>
                         </div>
@@ -503,7 +531,7 @@ const InvoicesPage = () => {
                 </div>
             </Card>
 
-            <AddPaymentDialog
+            <AddInvoicePaymentDialog
                 invoice={selectedInvoice}
                 open={isPaymentOpen}
                 onOpenChange={setIsPaymentOpen}

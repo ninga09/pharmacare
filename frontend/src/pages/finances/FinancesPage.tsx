@@ -6,7 +6,8 @@ import {
     Calendar, ChevronLeft, ChevronRight, MoreVertical,
     ArrowUpRight, ArrowDownRight, Printer, PieChart,
     Banknote, CreditCard, Building2, UserCircle, History,
-    LayoutGrid, List as ListIcon, MapPin, Phone, Mail
+    LayoutGrid, List as ListIcon, MapPin, Phone, Mail,
+    Edit3, Trash2, ArrowRight
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -26,9 +27,18 @@ import api from '@/api/axios';
 import { toast } from 'sonner';
 import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, addDays, subDays } from 'date-fns';
 
+const formatCurrency = (amount: number | string) => {
+    const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+    return new Intl.NumberFormat('en-KE', {
+        style: 'decimal',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 0,
+    }).format(num || 0) + ' Ksh';
+};
+
 const FinancesPage = () => {
     const queryClient = useQueryClient();
-    const [period, setPeriod] = useState<'day' | 'week' | 'month' | 'year'>('day');
+    const [period, setPeriod] = useState<'all' | 'day' | 'week' | 'month' | 'year'>('day');
     const [dateRange, setDateRange] = useState({
         start: format(new Date(), 'yyyy-MM-dd'),
         end: format(new Date(), 'yyyy-MM-dd')
@@ -37,6 +47,7 @@ const FinancesPage = () => {
     const [revenueSubTab, setRevenueSubTab] = useState<'doctor' | 'procedure'>('doctor');
     const [journalSubTab, setJournalSubTab] = useState<'balance' | 'revenue' | 'expense'>('balance');
     const [isAddExpenseOpen, setIsAddExpenseOpen] = useState(false);
+    const [editingExpense, setEditingExpense] = useState<any>(null);
     const [searchTerm, setSearchTerm] = useState('');
 
     // Fetch stats
@@ -44,7 +55,12 @@ const FinancesPage = () => {
         queryKey: ['finance-stats', dateRange.start, dateRange.end],
         queryFn: async () => {
             const response = await api.get('finances/stats/', {
-                params: { start_date: dateRange.start, end_date: dateRange.end }
+                params: {
+                    ...(period !== 'all' && {
+                        start_date: dateRange.start,
+                        end_date: dateRange.end
+                    })
+                }
             });
             return response.data;
         }
@@ -61,7 +77,12 @@ const FinancesPage = () => {
         queryKey: ['bank-transactions', dateRange.start, dateRange.end],
         queryFn: async () => {
             const response = await api.get('finances/bank-transactions/', {
-                params: { start_date: dateRange.start, end_date: dateRange.end }
+                params: {
+                    ...(period !== 'all' && {
+                        start_date: dateRange.start,
+                        end_date: dateRange.end
+                    })
+                }
             });
             return response.data || [];
         }
@@ -77,8 +98,10 @@ const FinancesPage = () => {
         queryFn: async () => {
             const response = await api.get('finances/expenses/', {
                 params: {
-                    start_date: dateRange.start,
-                    end_date: dateRange.end,
+                    ...(period !== 'all' && {
+                        start_date: dateRange.start,
+                        end_date: dateRange.end,
+                    }),
                     search: searchTerm
                 }
             });
@@ -92,8 +115,10 @@ const FinancesPage = () => {
         queryFn: async () => {
             const response = await api.get('finances/payments/', {
                 params: {
-                    start_date: dateRange.start,
-                    end_date: dateRange.end,
+                    ...(period !== 'all' && {
+                        start_date: dateRange.start,
+                        end_date: dateRange.end,
+                    }),
                     search: searchTerm
                 }
             });
@@ -102,17 +127,37 @@ const FinancesPage = () => {
     });
 
     const addExpenseMutation = useMutation({
-        mutationFn: (data: any) => api.post('finances/expenses/', data),
+        mutationFn: (data: any) => {
+            if (editingExpense) {
+                return api.patch(`finances/expenses/${editingExpense.id}/`, data);
+            }
+            return api.post('finances/expenses/', data);
+        },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['expenses'] });
             queryClient.invalidateQueries({ queryKey: ['finance-stats'] });
             setIsAddExpenseOpen(false);
-            toast.success('Expense recorded successfully');
+            setEditingExpense(null);
+            toast.success(editingExpense ? 'Expense updated successfully' : 'Expense recorded successfully');
         }
     });
 
-    const handlePeriodChange = (p: 'day' | 'week' | 'month' | 'year') => {
+    const deleteExpenseMutation = useMutation({
+        mutationFn: (id: number) => api.delete(`finances/expenses/${id}/`),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['expenses'] });
+            queryClient.invalidateQueries({ queryKey: ['finance-stats'] });
+            toast.success('Expense deleted');
+        },
+        onError: () => toast.error('Failed to delete expense')
+    });
+
+    const handlePeriodChange = (p: 'all' | 'day' | 'week' | 'month' | 'year') => {
         setPeriod(p);
+        if (p === 'all') {
+            setDateRange({ start: '', end: '' });
+            return;
+        }
         const now = new Date();
         let start, end;
 
@@ -145,10 +190,6 @@ const FinancesPage = () => {
         setDateRange(prev => ({ ...prev, [type]: val }));
     };
 
-    const formatCurrency = (val: number | undefined) => {
-        if (val === undefined || val === null) return '0 Ksh';
-        return new Intl.NumberFormat('en-KE').format(val) + ' Ksh';
-    };
 
     // Fetch clinic settings for branding
     const { data: clinicSettings } = useQuery({
@@ -162,7 +203,7 @@ const FinancesPage = () => {
         let headers: string[] = [];
 
         if (activeTab === 'expenses') {
-            dataToExport = expenses?.results || [];
+            dataToExport = Array.isArray(expenses) ? expenses : (expenses?.results || []);
             headers = ['Date', 'Category', 'Reason', 'Beneficiary', 'Method', 'Amount (Ksh)'];
             dataToExport = dataToExport.map(ex => [
                 format(new Date(ex.date), 'dd/MM/yyyy'),
@@ -193,7 +234,7 @@ const FinancesPage = () => {
                     d.balance
                 ]);
             } else if (journalSubTab === 'revenue') {
-                dataToExport = payments?.results || [];
+                dataToExport = Array.isArray(payments) ? payments : (payments?.results || []);
                 headers = ['Date', 'Patient Name', 'Method', 'Reference No', 'Received By', 'Amount (Ksh)'];
                 dataToExport = dataToExport.map(p => [
                     format(new Date(p.date), 'dd/MM/yyyy'),
@@ -204,7 +245,7 @@ const FinancesPage = () => {
                     p.amount
                 ]);
             } else { // expense journal
-                dataToExport = expenses?.results || [];
+                dataToExport = Array.isArray(expenses) ? expenses : (expenses?.results || []);
                 headers = ['Date', 'Category', 'Reason', 'Beneficiary', 'Amount (Ksh)'];
                 dataToExport = dataToExport.map(ex => [
                     format(new Date(ex.date), 'dd/MM/yyyy'),
@@ -286,7 +327,9 @@ const FinancesPage = () => {
                         {activeTab === 'journals' ? `${journalSubTab} Journal` : activeTab} Report
                     </h2>
                     <p className="text-[10px] font-black text-gray-400 mt-1 uppercase tracking-[0.2em]">
-                        Period: {format(new Date(dateRange.start), 'dd MMMM yyyy')} — {format(new Date(dateRange.end), 'dd MMMM yyyy')}
+                        Period: {dateRange.start && dateRange.end
+                            ? `${format(new Date(dateRange.start), 'dd MMMM yyyy')} — ${format(new Date(dateRange.end), 'dd MMMM yyyy')}`
+                            : 'All Time Records'}
                     </p>
                 </div>
             </div>
@@ -305,7 +348,7 @@ const FinancesPage = () => {
 
                 <div className="flex flex-wrap items-center gap-4 bg-slate-50/50 p-2 rounded-3xl border border-gray-100">
                     <div className="flex bg-white p-1 rounded-2xl shadow-sm ring-1 ring-slate-100">
-                        {(['day', 'week', 'month', 'year'] as const).map((p) => (
+                        {(['all', 'day', 'week', 'month', 'year'] as const).map((p) => (
                             <button
                                 key={p}
                                 onClick={() => handlePeriodChange(p)}
@@ -346,26 +389,25 @@ const FinancesPage = () => {
             {/* Stats Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 print:hidden">
                 {[
-                    { label: 'Revenue', value: financeStats?.stats?.revenue, icon: TrendingUp, color: 'text-emerald-500', barCol: 'bg-emerald-500' },
-                    { label: 'Expenses', value: financeStats?.stats?.expenses, icon: TrendingDown, color: 'text-rose-500', barCol: 'bg-rose-500' },
-                    { label: 'Net Balance', value: financeStats?.stats?.net_balance, icon: Wallet, color: 'text-blue-500', barCol: 'bg-blue-500' },
-                    { label: 'Cash Register', value: financeStats?.stats?.cash_register, icon: Banknote, color: 'text-amber-500', barCol: 'bg-amber-500' },
+                    { label: 'Revenue', subLabel: 'Revenue', value: financeStats?.stats?.revenue, icon: TrendingUp, color: 'text-emerald-500', barCol: 'bg-emerald-500' },
+                    { label: 'Expenses', subLabel: `Expenses (${(Array.isArray(expenses) ? expenses.length : expenses?.count) || 0})`, value: financeStats?.stats?.expenses, icon: TrendingDown, color: 'text-rose-500', barCol: 'bg-rose-500' },
+                    { label: 'Net Balance', subLabel: 'Net Balance (period)', value: financeStats?.stats?.net_balance, icon: Wallet, color: 'text-blue-500', barCol: 'bg-blue-500' },
+                    { label: 'Cash Register', subLabel: 'Cash Register (cumulative balance)', value: financeStats?.stats?.cash_register, icon: Banknote, color: 'text-amber-500', barCol: 'bg-amber-500' },
                 ].map((stat, idx) => (
-                    <Card key={idx} className="border-0 shadow-lg shadow-gray-200/40 rounded-[35px] overflow-hidden group hover:scale-[1.02] transition-all duration-500 bg-white">
-                        <CardContent className="p-8 relative">
-                            <div className={cn("absolute top-0 left-0 w-full h-1", stat.barCol)} />
-                            <div className="flex justify-between items-start mb-6">
-                                <div className="w-12 h-12 rounded-2xl bg-slate-50 flex items-center justify-center text-slate-400 group-hover:scale-110 transition-transform">
-                                    <stat.icon size={22} className={stat.color} />
-                                </div>
-                                <Badge variant="secondary" className="bg-slate-50 border-0 text-[9px] font-black uppercase tracking-widest px-2 py-1">
-                                    Live
-                                </Badge>
+                    <Card key={idx} className={cn(
+                        "border-0 shadow-lg shadow-gray-200/40 rounded-[35px] group hover:scale-[1.05] transition-all duration-500 bg-white overflow-hidden border-l-[6px]",
+                        stat.barCol.replace('bg-', 'border-')
+                    )}>
+                        <CardContent className="p-8 flex items-center gap-6">
+                            <div className={cn("w-14 h-14 rounded-[22px] bg-slate-50 flex items-center justify-center transition-transform duration-500 group-hover:scale-110")}>
+                                <stat.icon size={26} className={stat.color} />
                             </div>
-                            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest mb-1.5">{stat.label}</p>
-                            <h3 className="text-2xl font-black text-[#0A1B39] tracking-tight">
-                                {isStatsLoading ? '---' : formatCurrency(stat.value)}
-                            </h3>
+                            <div className="flex flex-col">
+                                <h3 className="text-2xl font-black text-[#0A1B39] tracking-tight leading-none mb-1">
+                                    {isStatsLoading ? '---' : formatCurrency(stat.value)}
+                                </h3>
+                                <p className="text-[11px] font-black text-gray-400 uppercase tracking-wider">{stat.subLabel}</p>
+                            </div>
                         </CardContent>
                     </Card>
                 ))}
@@ -460,8 +502,11 @@ const FinancesPage = () => {
                             <div className="w-1.5 h-6 bg-[#00A8E8] rounded-full" />
                             <CardTitle className="text-xl font-black text-[#0A1B39] tracking-tight">
                                 {activeTab === 'expenses' ? 'Expense List' :
-                                    activeTab === 'revenue' ? `Revenue by ${revenueSubTab.charAt(0).toUpperCase() + revenueSubTab.slice(1)}` :
-                                        activeTab.charAt(0).toUpperCase() + activeTab.slice(1) + ' Registry'}
+                                    activeTab === 'journals' && journalSubTab === 'balance' ? 'Balance: Revenue - Expenses' :
+                                        activeTab === 'journals' && journalSubTab === 'revenue' ? 'Revenue Journal' :
+                                            activeTab === 'journals' && journalSubTab === 'expense' ? 'Expense Journal' :
+                                                activeTab === 'revenue' ? `Revenue by ${revenueSubTab.charAt(0).toUpperCase() + revenueSubTab.slice(1)}` :
+                                                    activeTab.charAt(0).toUpperCase() + activeTab.slice(1) + ' Registry'}
                             </CardTitle>
                         </div>
                         {activeTab === 'revenue' && (
@@ -517,29 +562,39 @@ const FinancesPage = () => {
                                     <tr>
                                         {activeTab === 'expenses' || (activeTab === 'journals' && journalSubTab === 'expense') ? (
                                             <>
-                                                <th className="px-10 py-5 text-left">Date</th>
-                                                <th className="px-10 py-5 text-left">Category</th>
-                                                <th className="px-10 py-5 text-left">Reason</th>
-                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-left">Beneficiary</th>}
-                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-left">Method</th>}
-                                                <th className="px-10 py-5 text-right">Amount</th>
-                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-right print:hidden">Actions</th>}
+                                                <th className="px-10 py-5 text-left tracking-widest uppercase">Date</th>
+                                                <th className="px-10 py-5 text-left tracking-widest uppercase">Category</th>
+                                                <th className="px-10 py-5 text-left tracking-widest uppercase">Reason</th>
+                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-left tracking-widest uppercase">Beneficiary</th>}
+                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-left tracking-widest uppercase">Method</th>}
+                                                <th className="px-10 py-5 text-right tracking-widest uppercase">Amount</th>
+                                                {activeTab === 'expenses' && <th className="px-10 py-5 text-right tracking-widest uppercase print:hidden">Actions</th>}
                                             </>
-                                        ) : activeTab === 'revenue' || (activeTab === 'journals' && journalSubTab === 'revenue') ? (
+                                        ) : activeTab === 'revenue' && revenueSubTab === 'procedure' ? (
                                             <>
-                                                <th className="px-10 py-5 text-left">Date</th>
-                                                <th className="px-10 py-5 text-left">Patient</th>
-                                                <th className="px-10 py-5 text-left">Method</th>
-                                                <th className="px-10 py-5 text-left">Reference</th>
-                                                <th className="px-10 py-5 text-left">Received By</th>
-                                                <th className="px-10 py-5 text-right">Amount</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Procedure</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Category</th>
+                                                <th className="px-10 py-5 text-center uppercase tracking-widest">No. Performed</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest font-mono">Avg. Price</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest font-mono">Total Revenue</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest">Revenue Share</th>
+                                            </>
+                                        ) : (activeTab === 'revenue' && revenueSubTab === 'doctor') || (activeTab === 'journals' && journalSubTab === 'revenue') ? (
+                                            <>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Date</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Patient</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Doctor</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Method</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Reference</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Received By</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest">Amount</th>
                                             </>
                                         ) : activeTab === 'journals' && journalSubTab === 'balance' ? (
                                             <>
-                                                <th className="px-10 py-5 text-left">Date</th>
-                                                <th className="px-10 py-5 text-right">Revenue</th>
-                                                <th className="px-10 py-5 text-right">Expenses</th>
-                                                <th className="px-10 py-5 text-right">Daily Balance</th>
+                                                <th className="px-10 py-5 text-left uppercase tracking-widest">Date</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest">Revenue</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest">Expenses</th>
+                                                <th className="px-10 py-5 text-right uppercase tracking-widest">Daily Balance</th>
                                             </>
                                         ) : activeTab === 'bank' ? (
                                             <>
@@ -562,15 +617,18 @@ const FinancesPage = () => {
                                         <tr><td colSpan={6} className="p-20 text-center font-black text-gray-300 uppercase tracking-widest animate-pulse italic">Accessing general ledger...</td></tr>
                                     ) : activeTab === 'expenses' || (activeTab === 'journals' && journalSubTab === 'expense') ? (
                                         <>
-                                            {expenses?.results?.map((expense: any) => (
+                                            {((Array.isArray(expenses) ? expenses : expenses?.results) || []).length === 0 ? (
+                                                <tr><td colSpan={7} className="p-20 text-center text-gray-300 font-extrabold uppercase tracking-[0.2em] italic text-xs">No expense records found for this period</td></tr>
+                                            ) : (Array.isArray(expenses) ? expenses : expenses?.results)?.map((expense: any) => (
                                                 <tr key={expense.id} className="group hover:bg-slate-50/50 transition-colors">
                                                     <td className="px-10 py-5 text-sm font-bold text-gray-500">{format(new Date(expense.date), 'dd/MM/yyyy')}</td>
                                                     <td className="px-10 py-5">
                                                         <span className={cn(
-                                                            "px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest",
-                                                            expense.category === 'SALARY' ? "bg-amber-50 text-amber-600 border border-amber-100" :
-                                                                expense.category === 'RENT' ? "bg-purple-50 text-purple-600 border border-purple-100" :
-                                                                    "bg-slate-100 text-slate-500"
+                                                            "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest",
+                                                            expense.category === 'SALARY' ? "bg-amber-100/50 text-amber-700" :
+                                                                expense.category === 'RENT' || expense.category === 'INSURANCE' ? "bg-purple-100/50 text-purple-700" :
+                                                                    expense.category === 'SUPPLIES' ? "bg-blue-100/50 text-blue-700" :
+                                                                        "bg-slate-100 text-slate-500"
                                                         )}>
                                                             {expense.category.replace('_', ' ')}
                                                         </span>
@@ -580,62 +638,122 @@ const FinancesPage = () => {
                                                     {activeTab === 'expenses' && <td className="px-10 py-5 text-sm font-bold text-gray-400">{expense.payment_method_display || 'Cash'}</td>}
                                                     <td className="px-10 py-5 text-right font-black text-[#0A1B39]">{formatCurrency(expense.amount)}</td>
                                                     {activeTab === 'expenses' && (
-                                                        <td className="px-10 py-5 text-right opacity-0 group-hover:opacity-100 transition-all print:hidden">
-                                                            <div className="flex justify-end gap-2">
-                                                                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-gray-400 hover:text-[#00A8E8] border border-gray-100 bg-white shadow-sm"><Edit3 size={14} /></Button>
-                                                                <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg text-gray-400 hover:text-red-500 border border-gray-100 bg-white shadow-sm"><Trash2 size={14} /></Button>
+                                                        <td className="px-10 py-5 text-right print:hidden">
+                                                            <div className="flex flex-col items-end gap-1.5">
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="icon"
+                                                                    onClick={() => {
+                                                                        setEditingExpense(expense);
+                                                                        setIsAddExpenseOpen(true);
+                                                                    }}
+                                                                    className="h-9 w-9 rounded-xl text-slate-500 border-slate-200 bg-white hover:bg-slate-50 transition-all"
+                                                                >
+                                                                    <Edit3 size={16} />
+                                                                </Button>
+                                                                <Button
+                                                                    size="icon"
+                                                                    onClick={() => {
+                                                                        if (confirm('Are you sure you want to delete this expense?')) {
+                                                                            deleteExpenseMutation.mutate(expense.id);
+                                                                        }
+                                                                    }}
+                                                                    disabled={deleteExpenseMutation.isPending}
+                                                                    className="h-9 w-9 rounded-xl text-white bg-rose-500 hover:bg-rose-600 transition-all shadow-md shadow-rose-100"
+                                                                >
+                                                                    <Trash2 size={16} />
+                                                                </Button>
                                                             </div>
                                                         </td>
                                                     )}
                                                 </tr>
                                             ))}
-                                            <tr className="bg-slate-50/50 font-black">
+                                            <tr className="bg-slate-50 font-black">
                                                 <td className="px-10 py-6 text-sm text-[#0A1B39]" colSpan={activeTab === 'expenses' ? 5 : 3}>
                                                     {activeTab === 'expenses' ? 'Period total:' : 'Total expenses:'}
                                                 </td>
-                                                <td className="px-10 py-6 text-right text-[#0A1B39]">{formatCurrency(financeStats?.stats?.expenses)}</td>
+                                                <td className="px-10 py-6 text-right text-[#0A1B39] text-base">{formatCurrency(financeStats?.stats?.expenses)}</td>
                                                 {activeTab === 'expenses' && <td className="print:hidden"></td>}
                                             </tr>
                                         </>
-                                    ) : activeTab === 'revenue' || (activeTab === 'journals' && journalSubTab === 'revenue') ? (
+                                    ) : activeTab === 'revenue' && revenueSubTab === 'procedure' ? (
                                         <>
-                                            {(activeTab === 'revenue' && revenueSubTab !== 'registry' ? (revenueSubTab === 'doctor' ? financeStats?.breakdowns?.by_doctor : financeStats?.breakdowns?.by_procedure) : payments?.results)?.map((item: any, i: number) => (
+                                            {(financeStats?.breakdowns?.by_procedure || []).length === 0 ? (
+                                                <tr><td colSpan={6} className="p-20 text-center text-gray-300 font-extrabold uppercase tracking-[0.2em] italic text-xs">No procedure analytics for this period</td></tr>
+                                            ) : financeStats.breakdowns.by_procedure.map((item: any, i: number) => {
+                                                const share = ((item.total / (financeStats?.stats?.revenue || 1)) * 100);
+                                                return (
+                                                    <tr key={i} className="group hover:bg-slate-50/50 transition-colors">
+                                                        <td className="px-10 py-5 text-sm font-black text-[#0A1B39] uppercase tracking-tight">{item.name}</td>
+                                                        <td className="px-10 py-5 text-sm font-bold text-gray-500 uppercase tracking-tighter">{item.category}</td>
+                                                        <td className="px-10 py-5 text-center text-sm font-black text-[#0A1B39] font-mono">{item.count}</td>
+                                                        <td className="px-10 py-5 text-right text-sm font-bold text-gray-400 font-mono italic">{formatCurrency(item.total / item.count)}</td>
+                                                        <td className="px-10 py-5 text-right text-sm font-black text-[#0A1B39] font-mono">{formatCurrency(item.total)}</td>
+                                                        <td className="px-10 py-5 text-right">
+                                                            <div className="flex items-center justify-end gap-3">
+                                                                <div className="w-24 h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                                                                    <div className="h-full bg-emerald-500 transition-all duration-500" style={{ width: `${share}%` }} />
+                                                                </div>
+                                                                <span className="text-[10px] font-black text-gray-400 w-10">{share.toFixed(1)}%</span>
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                            <tr className="bg-slate-50 border-t-2 border-slate-100 font-black">
+                                                <td className="px-10 py-6 text-sm text-[#0A1B39] uppercase tracking-widest" colSpan={4}>Consolidated Procedure Revenue</td>
+                                                <td className="px-10 py-6 text-right text-[#0A1B39] font-mono text-base">{formatCurrency(financeStats?.stats?.revenue)}</td>
+                                                <td className="px-10 py-6 text-right text-emerald-600 font-black text-xs">100.0%</td>
+                                            </tr>
+                                        </>
+                                    ) : (activeTab === 'revenue' && revenueSubTab === 'doctor') || (activeTab === 'journals' && journalSubTab === 'revenue') ? (
+                                        <>
+                                            {((activeTab === 'revenue' ? financeStats?.breakdowns?.by_doctor : (Array.isArray(payments) ? payments : payments?.results)) || []).length === 0 ? (
+                                                <tr><td colSpan={7} className="p-20 text-center text-gray-300 font-extrabold uppercase tracking-[0.2em] italic text-xs">No revenue records found for this period</td></tr>
+                                            ) : (activeTab === 'revenue' ? financeStats?.breakdowns?.by_doctor : (Array.isArray(payments) ? payments : payments?.results))?.map((item: any, i: number) => (
                                                 <tr key={i} className="group hover:bg-slate-50/50 transition-colors">
                                                     <td className="px-10 py-5 text-sm font-bold text-gray-500">{item.date ? format(new Date(item.date), 'dd/MM/yyyy') : '-'}</td>
-                                                    <td className="px-10 py-5 text-sm font-black text-[#00A8E8]">{item.patient_name || item.name}</td>
+                                                    <td className="px-10 py-5 text-sm font-black text-[#00A8E8]">
+                                                        {activeTab === 'revenue' ? (item.patient_name || item.name) : (item.patient_name || '-')}
+                                                    </td>
+                                                    <td className="px-10 py-5 text-sm font-bold text-slate-500">
+                                                        {activeTab === 'revenue' ? (revenueSubTab === 'doctor' ? item.name : '-') : (item.doctor_name || '-')}
+                                                    </td>
                                                     <td className="px-10 py-5 text-sm font-semibold text-gray-500">{item.method_display || 'Clinical'}</td>
-                                                    <td className="px-10 py-5 text-[10px] text-gray-400 font-mono italic">{item.transaction_id || '-'}</td>
+                                                    <td className="px-10 py-5 text-sm font-bold text-gray-400">{item.transaction_id || '-'}</td>
                                                     <td className="px-10 py-5 text-sm font-semibold text-gray-500">{item.received_by_name || '-'}</td>
-                                                    <td className="px-10 py-5 text-right font-black text-[#0A1B39] font-mono">+{formatCurrency(item.amount)}</td>
+                                                    <td className="px-10 py-5 text-right font-black text-[#0A1B39]">{formatCurrency(item.amount)}</td>
                                                 </tr>
                                             ))}
-                                            <tr className="bg-slate-50/50 font-black">
-                                                <td className="px-10 py-6 text-sm text-[#0A1B39]" colSpan={5}>Total revenue:</td>
-                                                <td className="px-10 py-6 text-right text-[#0A1B39] font-mono">{formatCurrency(financeStats?.stats?.revenue)}</td>
+                                            <tr className="bg-slate-50 border-t-2 border-slate-100 font-black">
+                                                <td className="px-10 py-6 text-sm text-[#0A1B39] uppercase tracking-widest" colSpan={6}>Total revenue</td>
+                                                <td className="px-10 py-6 text-right text-[#0A1B39] font-mono text-base">{formatCurrency(financeStats?.stats?.revenue)}</td>
                                             </tr>
                                         </>
                                     ) : (activeTab === 'journals' && journalSubTab === 'balance') ? (
                                         <>
                                             {financeStats?.journal?.map((day: any) => (
                                                 <tr key={day.date} className="group hover:bg-slate-50/50 transition-colors">
-                                                    <td className="px-10 py-5 text-sm font-black text-[#0A1B39]">{format(new Date(day.date), 'dd/MM/yyyy')}</td>
-                                                    <td className="px-10 py-5 text-right text-sm font-black text-emerald-600 font-mono">+{formatCurrency(day.revenue)}</td>
-                                                    <td className="px-10 py-5 text-right text-sm font-black text-rose-500 font-mono">
-                                                        {day.expenses > 0 ? `-${formatCurrency(day.expenses)}` : '-'}
+                                                    <td className="px-10 py-5 text-sm font-black text-[#0A1B39] tracking-tight">{format(new Date(day.date), 'dd/MM/yyyy')}</td>
+                                                    <td className="px-10 py-5 text-right text-sm font-black font-mono">
+                                                        {day.revenue > 0 ? <span className="text-emerald-600">+{formatCurrency(day.revenue)}</span> : <span className="text-gray-300">-</span>}
+                                                    </td>
+                                                    <td className="px-10 py-5 text-right text-sm font-black font-mono">
+                                                        {day.expenses > 0 ? <span className="text-rose-500">-{formatCurrency(day.expenses)}</span> : <span className="text-gray-300">-</span>}
                                                     </td>
                                                     <td className={cn(
                                                         "px-10 py-5 text-right text-sm font-black font-mono",
-                                                        day.balance >= 0 ? "text-blue-600" : "text-rose-600"
+                                                        day.balance > 0 ? "text-blue-600" : day.balance < 0 ? "text-rose-600" : "text-[#0A1B39]"
                                                     )}>
-                                                        {day.balance >= 0 ? '+' : '-'}{formatCurrency(Math.abs(day.balance))}
+                                                        {day.balance > 0 ? '+' : ''}{day.balance !== 0 ? formatCurrency(day.balance) : <span className="text-gray-300">-</span>}
                                                     </td>
                                                 </tr>
                                             ))}
                                             <tr className="bg-slate-50 border-t-2 border-slate-100 font-black">
-                                                <td className="px-10 py-6 text-sm text-[#0A1B39]">PERIOD TOTAL</td>
+                                                <td className="px-10 py-6 text-sm text-[#0A1B39] uppercase tracking-widest">PERIOD TOTAL</td>
                                                 <td className="px-10 py-6 text-right text-[#0A1B39] font-mono">{formatCurrency(financeStats?.stats?.revenue)}</td>
                                                 <td className="px-10 py-6 text-right text-[#0A1B39] font-mono">{formatCurrency(financeStats?.stats?.expenses)}</td>
-                                                <td className="px-10 py-6 text-right text-[#00A8E8] font-mono">{formatCurrency(financeStats?.stats?.net_balance)}</td>
+                                                <td className="px-10 py-6 text-right text-[#0A1B39] font-mono">{formatCurrency(financeStats?.stats?.net_balance)}</td>
                                             </tr>
                                         </>
                                     ) : activeTab === 'bank' ? (
@@ -710,7 +828,11 @@ const FinancesPage = () => {
             {/* Add Expense Dialog */}
             <AddExpenseDialog
                 open={isAddExpenseOpen}
-                onOpenChange={setIsAddExpenseOpen}
+                onOpenChange={(v) => {
+                    setIsAddExpenseOpen(v);
+                    if (!v) setEditingExpense(null);
+                }}
+                expense={editingExpense}
                 onSuccess={() => {
                     queryClient.invalidateQueries({ queryKey: ['expenses'] });
                     queryClient.invalidateQueries({ queryKey: ['finance-stats'] });
@@ -726,6 +848,7 @@ const FinancesPage = () => {
                 open={isBankDepositOpen}
                 onOpenChange={setIsBankDepositOpen}
                 accounts={bankAccounts || []}
+                cashBalance={financeStats?.stats?.cash_register || 0}
                 onSuccess={() => {
                     queryClient.invalidateQueries({ queryKey: ['bank-transactions'] });
                     queryClient.invalidateQueries({ queryKey: ['bank-accounts'] });
@@ -746,7 +869,10 @@ const AddBankAccountDialog = ({ open, onOpenChange, onSuccess }: { open: boolean
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-md rounded-3xl p-8">
-                <DialogHeader><DialogTitle className="text-xl font-black">New Bank Account</DialogTitle></DialogHeader>
+                <DialogHeader>
+                    <DialogTitle className="text-xl font-black">New Bank Account</DialogTitle>
+                    <DialogDescription className="text-xs font-bold text-gray-400">Add a new financial account for the clinic.</DialogDescription>
+                </DialogHeader>
                 <div className="space-y-4 py-4">
                     <div className="space-y-2"><Label>Account Name / Label</Label><Input value={formData.name} onChange={e => setFormData({ ...formData, name: e.target.value })} placeholder="Main Operations Account" /></div>
                     <div className="space-y-2"><Label>Bank Name</Label><Input value={formData.bank_name} onChange={e => setFormData({ ...formData, bank_name: e.target.value })} placeholder="KCB / Equity / etc." /></div>
@@ -758,95 +884,202 @@ const AddBankAccountDialog = ({ open, onOpenChange, onSuccess }: { open: boolean
     );
 };
 
-const AddBankDepositDialog = ({ open, onOpenChange, accounts, onSuccess }: { open: boolean, onOpenChange: (v: boolean) => void, accounts: any[], onSuccess: () => void }) => {
+const AddBankDepositDialog = ({ open, onOpenChange, accounts, onSuccess, cashBalance }: { open: boolean, onOpenChange: (v: boolean) => void, accounts: any[], onSuccess: () => void, cashBalance: number }) => {
     const [formData, setFormData] = useState({ account: '', amount: '', date: format(new Date(), 'yyyy-MM-dd'), reference: '', notes: '' });
     const mutation = useMutation({
         mutationFn: (data: any) => api.post('finances/bank-transactions/', data),
-        onSuccess: () => { onSuccess(); onOpenChange(false); setFormData({ account: '', amount: '', date: format(new Date(), 'yyyy-MM-dd'), reference: '', notes: '' }); toast.success("Funds deposited to bank"); }
+        onSuccess: () => {
+            onSuccess();
+            onOpenChange(false);
+            setFormData({ account: '', amount: '', date: format(new Date(), 'yyyy-MM-dd'), reference: '', notes: '' });
+            toast.success("Funds deposited to bank");
+        }
     });
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-md rounded-3xl p-8 text-[#0A1B39]">
-                <DialogHeader>
-                    <DialogTitle className="text-xl font-black">Deposit to Bank</DialogTitle>
-                    <DialogDescription className="text-xs font-bold text-amber-600">This will debit the Cash Register and credit the selected bank account.</DialogDescription>
+            <DialogContent className="max-w-2xl rounded-[32px] p-0 overflow-hidden border-0 shadow-2xl">
+                <DialogHeader className="p-8 pb-0 flex flex-row items-center justify-between">
+                    <DialogTitle className="text-2xl font-black text-[#0A1B39]">Bank Deposit</DialogTitle>
                 </DialogHeader>
-                <div className="space-y-4 py-4">
+
+                <div className="p-8 space-y-8">
+                    {/* Visual Flow Header */}
+                    <div className="bg-slate-50/50 rounded-3xl p-6 flex items-center justify-between gap-4 border border-slate-50">
+                        <div className="flex-1 bg-[#FFFBEB] border-2 border-[#FCD34D] rounded-2xl p-4 text-center">
+                            <span className="text-[10px] font-black text-[#B45309] uppercase tracking-widest block mb-2">Source</span>
+                            <p className="text-lg font-black text-[#92400E] mb-1">Cash Register</p>
+                            <p className="text-[11px] font-bold text-[#D97706]">Balance: {formatCurrency(cashBalance)}</p>
+                        </div>
+
+                        <ArrowRight className="text-slate-300" size={32} strokeWidth={3} />
+
+                        <div className="flex-1 bg-[#F0FDF4] border-2 border-[#86EFAC] rounded-2xl p-4 text-center">
+                            <span className="text-[10px] font-black text-[#15803D] uppercase tracking-widest block mb-2">Destination</span>
+                            <p className="text-lg font-black text-[#166534] mb-1">Bank account</p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-6">
+                        <div className="space-y-2">
+                            <Label className="text-sm font-black text-[#0A1B39]">Date *</Label>
+                            <Input
+                                type="date"
+                                className="h-12 rounded-2xl border-slate-100 font-bold"
+                                value={formData.date}
+                                onChange={e => setFormData({ ...formData, date: e.target.value })}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label className="text-sm font-black text-[#0A1B39]">Amount (Ksh) *</Label>
+                            <Input
+                                type="number"
+                                className="h-12 rounded-2xl border-slate-100 font-bold"
+                                placeholder={`Max: ${cashBalance}`}
+                                value={formData.amount}
+                                onChange={e => setFormData({ ...formData, amount: e.target.value })}
+                            />
+                        </div>
+                    </div>
+
                     <div className="space-y-2">
-                        <Label>Select Destination Account</Label>
-                        <select className="flex h-12 w-full rounded-2xl border border-gray-100 bg-slate-50/50 px-4 py-2 font-bold text-sm outline-none" value={formData.account} onChange={e => setFormData({ ...formData, account: e.target.value })}>
-                            <option value="">Choose bank account...</option>
+                        <Label className="text-sm font-black text-[#0A1B39]">Destination bank account *</Label>
+                        <select
+                            className="flex h-12 w-full rounded-2xl border border-slate-100 bg-white px-4 py-2 font-bold text-sm outline-none focus:ring-2 focus:ring-[#00A8E8]/20 transition-all"
+                            value={formData.account}
+                            onChange={e => setFormData({ ...formData, account: e.target.value })}
+                        >
+                            <option value="">-- Select account --</option>
                             {accounts.map(acc => <option key={acc.id} value={acc.id}>{acc.name} ({acc.bank_name})</option>)}
                         </select>
                     </div>
-                    <div className="space-y-2"><Label>Amount (from Cash Register)</Label><Input type="number" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} placeholder="0.00" /></div>
-                    <div className="space-y-2"><Label>Date</Label><Input type="date" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} /></div>
-                    <div className="space-y-2"><Label>Reference / Slip No.</Label><Input value={formData.reference} onChange={e => setFormData({ ...formData, reference: e.target.value })} placeholder="Optional reference" /></div>
+
+                    <div className="space-y-2">
+                        <Label className="text-sm font-black text-[#0A1B39]">Description</Label>
+                        <Input
+                            className="h-12 rounded-2xl border-slate-100 font-bold"
+                            placeholder="e.g. Weekly revenue deposit"
+                            value={formData.notes}
+                            onChange={e => setFormData({ ...formData, notes: e.target.value })}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <Label className="text-sm font-black text-[#0A1B39]">Reference / Slip no.</Label>
+                        <Input
+                            className="h-12 rounded-2xl border-slate-100 font-bold"
+                            placeholder="Enter transaction reference"
+                            value={formData.reference}
+                            onChange={e => setFormData({ ...formData, reference: e.target.value })}
+                        />
+                    </div>
                 </div>
-                <DialogFooter><Button onClick={() => mutation.mutate(formData)} disabled={mutation.isPending || !formData.account || !formData.amount} className="w-full bg-[#00A8E8]">Confirm Bank Deposit</Button></DialogFooter>
+
+                <div className="p-8 pt-0 flex gap-4">
+                    <Button
+                        variant="outline"
+                        className="flex-1 h-12 rounded-2xl font-black uppercase tracking-widest border-slate-200 text-slate-500 hover:bg-slate-50"
+                        onClick={() => onOpenChange(false)}
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        className="flex-1 h-12 rounded-2xl font-black uppercase tracking-widest bg-[#00A8E8] hover:bg-[#0096D1] shadow-lg shadow-blue-100"
+                        onClick={() => mutation.mutate(formData)}
+                        disabled={mutation.isPending || !formData.account || !formData.amount}
+                    >
+                        Make deposit
+                    </Button>
+                </div>
             </DialogContent>
         </Dialog>
     );
 };
 
-const AddExpenseDialog = ({ open, onOpenChange, onSuccess }: { open: boolean, onOpenChange: (v: boolean) => void, onSuccess: () => void }) => {
+const AddExpenseDialog = ({ open, onOpenChange, onSuccess, expense }: { open: boolean, onOpenChange: (v: boolean) => void, onSuccess: () => void, expense?: any }) => {
     const [formData, setFormData] = useState({
         date: format(new Date(), 'yyyy-MM-dd'),
         amount: '',
         category: 'SUPPLIES',
+        payment_method: 'CASH',
+        beneficiary: '',
         reason: '',
         description: ''
     });
 
-    const mutation = useMutation({
-        mutationFn: (data: any) => api.post('finances/expenses/', data),
-        onSuccess: () => {
-            onSuccess();
-            onOpenChange(false);
+    useEffect(() => {
+        if (expense) {
+            setFormData({
+                date: expense.date,
+                amount: expense.amount.toString(),
+                category: expense.category,
+                payment_method: expense.payment_method || 'CASH',
+                beneficiary: expense.beneficiary || '',
+                reason: expense.reason || '',
+                description: expense.description || ''
+            });
+        } else {
             setFormData({
                 date: format(new Date(), 'yyyy-MM-dd'),
                 amount: '',
                 category: 'SUPPLIES',
-                reason: '',
-                beneficiary: '',
                 payment_method: 'CASH',
+                beneficiary: '',
+                reason: '',
                 description: ''
             });
+        }
+    }, [expense, open]);
+
+    const mutation = useMutation({
+        mutationFn: (data: any) => {
+            if (expense) {
+                return api.patch(`finances/expenses/${expense.id}/`, data);
+            }
+            return api.post('finances/expenses/', data);
         },
-        onError: () => toast.error('Failed to record expense. Please try again.')
+        onSuccess: () => {
+            onSuccess();
+            onOpenChange(false);
+            toast.success(expense ? 'Expense updated' : 'Expense recorded');
+        },
+        onError: () => toast.error('Something went wrong')
     });
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-2xl rounded-[40px] p-0 overflow-hidden border-0 shadow-2xl bg-white text-[#0A1B39]">
-                <DialogHeader className="p-10 bg-slate-50/50 border-b border-gray-100">
-                    <DialogTitle className="text-2xl font-black tracking-tight flex items-center gap-4">
-                        <div className="w-14 h-14 rounded-2xl bg-white border border-gray-100 flex items-center justify-center text-rose-500 shadow-sm">
-                            <TrendingDown size={28} />
+            <DialogContent className="max-w-2xl rounded-[32px] p-0 overflow-hidden border-0 shadow-2xl bg-white text-[#0A1B39]">
+                <DialogHeader className="p-8 bg-slate-50/50 border-b border-gray-100">
+                    <DialogTitle className="text-xl font-black tracking-tight flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-2xl bg-white border border-gray-100 flex items-center justify-center text-rose-500 shadow-sm">
+                            <TrendingDown size={24} />
                         </div>
                         <div className="flex flex-col">
-                            <span className="leading-tight">Record Expense</span>
-                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">Clinical Disbursement</span>
+                            <span className="leading-tight">{expense ? 'Edit Expense' : 'Record Expense'}</span>
+                            <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest mt-1">
+                                {expense ? `Editing #EX-${expense.id.toString().padStart(4, '0')}` : 'Clinical Disbursement'}
+                            </span>
                         </div>
                     </DialogTitle>
+                    <DialogDescription className="hidden">Expenses and disbursements management.</DialogDescription>
                 </DialogHeader>
 
-                <div className="p-10 space-y-6">
-                    <div className="grid grid-cols-2 gap-6">
-                        <div className="space-y-2.5">
+                <div className="p-8 space-y-6 max-h-[60vh] overflow-y-auto">
+                    <div className="grid grid-cols-2 gap-5">
+                        <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Disbursement Date</Label>
-                            <Input type="date" className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-black focus:bg-white transition-all shadow-sm" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
+                            <Input type="date" className="h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white transition-all shadow-sm" value={formData.date} onChange={e => setFormData({ ...formData, date: e.target.value })} />
                         </div>
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Amount (Ksh)</Label>
-                            <Input type="number" placeholder="0.00" className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-black focus:bg-white transition-all shadow-sm" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />
+                            <Input type="number" placeholder="0.00" className="h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white transition-all shadow-sm" value={formData.amount} onChange={e => setFormData({ ...formData, amount: e.target.value })} />
                         </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-6">
-                        <div className="space-y-2.5">
+                    <div className="grid grid-cols-2 gap-5">
+                        <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Category</Label>
-                            <select value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-black text-xs uppercase tracking-wider outline-none focus:bg-white transition-all">
+                            <select value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} className="w-full h-12 px-4 rounded-xl border border-gray-100 bg-slate-50/50 font-bold text-[12px] uppercase tracking-wider outline-none focus:bg-white transition-all">
                                 <option value="SALARY">Salary & Payroll</option>
                                 <option value="RENT">Rent & Utilities</option>
                                 <option value="SUPPLIES">Dental Supplies</option>
@@ -856,9 +1089,9 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess }: { open: boolean, on
                                 <option value="OTHER">Other Expenses</option>
                             </select>
                         </div>
-                        <div className="space-y-2.5">
+                        <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Payment Method</Label>
-                            <select value={formData.payment_method} onChange={e => setFormData({ ...formData, payment_method: e.target.value })} className="w-full h-14 px-5 rounded-2xl border border-gray-100 bg-slate-50/50 font-black text-xs uppercase tracking-wider outline-none focus:bg-white transition-all">
+                            <select value={formData.payment_method} onChange={e => setFormData({ ...formData, payment_method: e.target.value })} className="w-full h-12 px-4 rounded-xl border border-gray-100 bg-slate-50/50 font-bold text-[12px] uppercase tracking-wider outline-none focus:bg-white transition-all">
                                 <option value="CASH">Cash</option>
                                 <option value="CHECK">Check</option>
                                 <option value="TRANSFER">Bank Transfer</option>
@@ -867,21 +1100,23 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess }: { open: boolean, on
                         </div>
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                         <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Beneficiary (Recipient)</Label>
-                        <Input placeholder="Recipient name..." className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-black focus:bg-white transition-all shadow-sm" value={formData.beneficiary} onChange={e => setFormData({ ...formData, beneficiary: e.target.value })} />
+                        <Input placeholder="Recipient name..." className="h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white transition-all shadow-sm" value={formData.beneficiary} onChange={e => setFormData({ ...formData, beneficiary: e.target.value })} />
                     </div>
 
-                    <div className="space-y-2.5">
+                    <div className="space-y-2">
                         <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Engagement Reason</Label>
-                        <Input placeholder="What is this expense for?" className="h-14 rounded-2xl border-gray-100 bg-slate-50/50 font-black focus:bg-white transition-all shadow-sm" value={formData.reason} onChange={e => setFormData({ ...formData, reason: e.target.value })} />
+                        <Input placeholder="What is this expense for?" className="h-12 rounded-xl border-gray-100 bg-slate-50/50 font-bold focus:bg-white transition-all shadow-sm" value={formData.reason} onChange={e => setFormData({ ...formData, reason: e.target.value })} />
                     </div>
                 </div>
 
-                <DialogFooter className="p-10 bg-slate-50 border-t border-gray-100 flex items-center justify-end gap-4 shadow-inner">
-                    <Button variant="ghost" onClick={() => onOpenChange(false)} className="h-14 px-8 rounded-2xl font-black uppercase text-[11px] tracking-widest text-slate-400 hover:text-slate-600 transition-all">Cancel</Button>
-                    <Button onClick={() => mutation.mutate(formData)} disabled={mutation.isPending || !formData.amount || !formData.reason} className="h-14 px-12 rounded-2xl bg-rose-500 hover:bg-rose-600 text-white font-black text-[11px] uppercase tracking-widest shadow-xl shadow-rose-100 transition-all flex items-center gap-2 active:scale-95">
-                        {mutation.isPending ? "Commiting..." : "Record Disbursement"}
+                <DialogFooter className="p-8 bg-slate-50 border-t border-gray-100 flex flex-row items-center justify-end gap-3">
+                    <Button variant="ghost" onClick={() => onOpenChange(false)} className="h-12 px-8 rounded-xl font-black uppercase text-[10px] tracking-widest text-slate-400 hover:text-slate-600 transition-all">
+                        Cancel
+                    </Button>
+                    <Button onClick={() => mutation.mutate(formData)} disabled={mutation.isPending || !formData.amount || !formData.reason} className="h-12 px-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-black text-[10px] uppercase tracking-widest shadow-lg shadow-rose-100 transition-all active:scale-95">
+                        {mutation.isPending ? "Saving..." : (expense ? "Update Expense" : "Submit Expense")}
                     </Button>
                 </DialogFooter>
             </DialogContent>
