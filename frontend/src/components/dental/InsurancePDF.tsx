@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
     value: {
         flex: 1,
         borderBottom: '0.5pt solid #e2e8f0',
-        fontStyle: 'bold',
+        fontWeight: 'bold',
     },
     table: {
         width: '100%',
@@ -156,7 +156,7 @@ const InsurancePDF = ({ patient, clinicSettings, allPlanItems, financialSummary,
             {teeth.map(t => {
                 const isTreated = allPlanItems.some(i => (i.tooth_number || '').split(',').map((s: string) => s.trim()).includes(String(t)));
                 return (
-                    <View key={t} style={[styles.toothBox, isTreated && styles.toothBoxFilled]}>
+                    <View key={t} style={[styles.toothBox, isTreated ? styles.toothBoxFilled : {}]}>
                         <Text>{t}</Text>
                     </View>
                 );

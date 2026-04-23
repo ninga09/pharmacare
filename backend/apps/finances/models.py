@@ -107,14 +107,26 @@ class CreditNote(TimeStampedModel):
         return f"Credit Note {self.credit_number} for {self.invoice.invoice_number}"
 
 class ExpenseCategory(models.TextChoices):
+    BANK_TRANSFER = 'BANK_TRANSFER', _('Bank Transfer')
+    DENTAL_SUPPLIES = 'DENTAL_SUPPLIES', _('Dental supplies')
+    UTILITIES = 'UTILITIES', _('Electricity / Water')
+    EQUIPMENT = 'EQUIPMENT', _('Equipment')
+    INSURANCE = 'INSURANCE', _('Insurance')
+    COMMUNICATION = 'COMMUNICATION', _('Internet / Phone')
+    LABORATORY = 'LABORATORY', _('Laboratory')
+    MAINTENANCE = 'MAINTENANCE', _('Maintenance')
+    OFFICE_SUPPLIES = 'OFFICE_SUPPLIES', _('Office supplies')
+    OTHER = 'OTHER', _('Other')
+    RENT = 'RENT', _('Rent')
+    SALARIES = 'SALARIES', _('Salaries')
+    TAXES = 'TAXES', _('Taxes / Duties')
+    TRANSPORT = 'TRANSPORT', _('Transport')
+    BANK_DEPOSIT = 'BANK_DEPOSIT', _('Bank Deposit (Internal)')
+    # Keep some legacy ones for compatibility if needed, but the UI will use the above.
     SALARY = 'SALARY', _('Salary & Payroll')
-    RENT = 'RENT', _('Rent & Utilities')
     SUPPLIES = 'SUPPLIES', _('Dental Supplies')
-    EQUIPMENT = 'EQUIPMENT', _('Equipment & Maintenance')
-    MARKETING = 'MARKETING', _('Marketing & Ads')
     TAX = 'TAX', _('Tax & Legal')
-    BANK_DEPOSIT = 'BANK_DEPOSIT', _('Bank Deposit (From Register)')
-    OTHER = 'OTHER', _('Other Expenses')
+    MARKETING = 'MARKETING', _('Marketing & Ads')
 
 class Expense(TimeStampedModel):
     class PaymentMethod(models.TextChoices):

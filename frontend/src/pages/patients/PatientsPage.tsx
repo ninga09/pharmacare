@@ -26,6 +26,7 @@ import {
     SelectValue,
 } from "@/components/ui/select"
 import PermissionGuard from '@/components/auth/PermissionGuard'
+import EditPatientDialog from './EditPatientDialog'
 
 const PatientsPage = () => {
     const navigate = useNavigate()
@@ -33,6 +34,8 @@ const PatientsPage = () => {
     const [searchTerm, setSearchTerm] = useState('')
     const [page, setPage] = useState(1)
     const [pageSize, setPageSize] = useState("20")
+    const [isEditOpen, setIsEditOpen] = useState(false)
+    const [selectedPatientId, setSelectedPatientId] = useState<number | null>(null)
 
     const { data: patients, isLoading } = useQuery({
         queryKey: ['patients', searchTerm, page, pageSize],
@@ -162,7 +165,10 @@ const PatientsPage = () => {
                                                         </Button>
                                                     </PermissionGuard>
                                                     <Button
-                                                        onClick={() => navigate(`/patients/${p.id}/edit`)}
+                                                        onClick={() => {
+                                                            setSelectedPatientId(p.id)
+                                                            setIsEditOpen(true)
+                                                        }}
                                                         variant="outline"
                                                         className="h-11 w-11 rounded-2xl bg-white border-[#E0F2FE] flex items-center justify-center text-[#00A8E8] hover:bg-[#00A8E8] hover:text-white transition-all shadow-sm shadow-blue-50 shrink-0"
                                                     >
@@ -242,6 +248,12 @@ const PatientsPage = () => {
                     )}
                 </CardContent>
             </Card>
+
+            <EditPatientDialog
+                open={isEditOpen}
+                onOpenChange={setIsEditOpen}
+                patientId={selectedPatientId}
+            />
         </div>
     )
 }

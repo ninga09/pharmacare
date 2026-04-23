@@ -1,0 +1,37 @@
+services:
+  db:
+    image: postgres:16-alpine
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=smileflow
+      - POSTGRES_USER=smileflow_user
+      - POSTGRES_PASSWORD=smileflow_password
+
+  redis:
+    image: redis:alpine
+
+  backend:
+    build: ./backend
+    volumes:
+      - ./backend/media:/app/media
+    environment:
+      - DATABASE_URL=postgres://smileflow_user:smileflow_password@db:5432/smileflow
+      - REDIS_URL=redis://redis:6379/0
+      - DJANGO_SETTINGS_MODULE=smileflow.settings
+      - DEBUG=False
+    depends_on:
+      - db
+      - redis
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:

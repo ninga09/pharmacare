@@ -207,7 +207,7 @@ const FinancesPage = () => {
             headers = ['Date', 'Category', 'Reason', 'Beneficiary', 'Method', 'Amount (Ksh)'];
             dataToExport = dataToExport.map(ex => [
                 format(new Date(ex.date), 'dd/MM/yyyy'),
-                ex.category.replace('_', ' '),
+                ex.category.replace(/_/g, ' '),
                 ex.reason,
                 ex.beneficiary || '',
                 ex.payment_method_display || 'Cash',
@@ -249,7 +249,7 @@ const FinancesPage = () => {
                 headers = ['Date', 'Category', 'Reason', 'Beneficiary', 'Amount (Ksh)'];
                 dataToExport = dataToExport.map(ex => [
                     format(new Date(ex.date), 'dd/MM/yyyy'),
-                    ex.category.replace('_', ' '),
+                    ex.category.replace(/_/g, ' '),
                     ex.reason,
                     ex.beneficiary || '',
                     ex.amount
@@ -625,12 +625,14 @@ const FinancesPage = () => {
                                                     <td className="px-10 py-5">
                                                         <span className={cn(
                                                             "px-4 py-1.5 rounded-full text-[10px] font-black uppercase tracking-widest",
-                                                            expense.category === 'SALARY' ? "bg-amber-100/50 text-amber-700" :
+                                                            expense.category === 'SALARY' || expense.category === 'SALARIES' ? "bg-amber-100/50 text-amber-700" :
                                                                 expense.category === 'RENT' || expense.category === 'INSURANCE' ? "bg-purple-100/50 text-purple-700" :
-                                                                    expense.category === 'SUPPLIES' ? "bg-blue-100/50 text-blue-700" :
-                                                                        "bg-slate-100 text-slate-500"
+                                                                    expense.category === 'SUPPLIES' || expense.category === 'DENTAL_SUPPLIES' ? "bg-blue-100/50 text-blue-700" :
+                                                                        expense.category === 'EQUIPMENT' || expense.category === 'MAINTENANCE' ? "bg-emerald-100/50 text-emerald-700" :
+                                                                            expense.category === 'UTILITIES' || expense.category === 'COMMUNICATION' ? "bg-cyan-100/50 text-cyan-700" :
+                                                                                "bg-slate-100 text-slate-500"
                                                         )}>
-                                                            {expense.category.replace('_', ' ')}
+                                                            {expense.category.replace(/_/g, ' ')}
                                                         </span>
                                                     </td>
                                                     <td className="px-10 py-5 text-sm font-black text-[#0A1B39]">{expense.reason}</td>
@@ -1000,7 +1002,7 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess, expense }: { open: bo
     const [formData, setFormData] = useState({
         date: format(new Date(), 'yyyy-MM-dd'),
         amount: '',
-        category: 'SUPPLIES',
+        category: '',
         payment_method: 'CASH',
         beneficiary: '',
         reason: '',
@@ -1022,7 +1024,7 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess, expense }: { open: bo
             setFormData({
                 date: format(new Date(), 'yyyy-MM-dd'),
                 amount: '',
-                category: 'SUPPLIES',
+                category: '',
                 payment_method: 'CASH',
                 beneficiary: '',
                 reason: '',
@@ -1080,13 +1082,21 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess, expense }: { open: bo
                         <div className="space-y-2">
                             <Label className="text-[10px] font-black uppercase text-gray-400 tracking-[0.2em] ml-1">Category</Label>
                             <select value={formData.category} onChange={e => setFormData({ ...formData, category: e.target.value })} className="w-full h-12 px-4 rounded-xl border border-gray-100 bg-slate-50/50 font-bold text-[12px] uppercase tracking-wider outline-none focus:bg-white transition-all">
-                                <option value="SALARY">Salary & Payroll</option>
-                                <option value="RENT">Rent & Utilities</option>
-                                <option value="SUPPLIES">Dental Supplies</option>
-                                <option value="EQUIPMENT">Equipment & Maintenance</option>
-                                <option value="MARKETING">Marketing & Ads</option>
-                                <option value="TAX">Tax & Legal</option>
-                                <option value="OTHER">Other Expenses</option>
+                                <option value="">-- Select --</option>
+                                <option value="BANK_TRANSFER">Bank Transfer</option>
+                                <option value="DENTAL_SUPPLIES">Dental supplies</option>
+                                <option value="UTILITIES">Electricity / Water</option>
+                                <option value="EQUIPMENT">Equipment</option>
+                                <option value="INSURANCE">Insurance</option>
+                                <option value="COMMUNICATION">Internet / Phone</option>
+                                <option value="LABORATORY">Laboratory</option>
+                                <option value="MAINTENANCE">Maintenance</option>
+                                <option value="OFFICE_SUPPLIES">Office supplies</option>
+                                <option value="RENT">Rent</option>
+                                <option value="SALARIES">Salaries</option>
+                                <option value="TAXES">Taxes / Duties</option>
+                                <option value="TRANSPORT">Transport</option>
+                                <option value="OTHER">Other</option>
                             </select>
                         </div>
                         <div className="space-y-2">
@@ -1115,7 +1125,7 @@ const AddExpenseDialog = ({ open, onOpenChange, onSuccess, expense }: { open: bo
                     <Button variant="ghost" onClick={() => onOpenChange(false)} className="h-12 px-8 rounded-xl font-black uppercase text-[10px] tracking-widest text-slate-400 hover:text-slate-600 transition-all">
                         Cancel
                     </Button>
-                    <Button onClick={() => mutation.mutate(formData)} disabled={mutation.isPending || !formData.amount || !formData.reason} className="h-12 px-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-black text-[10px] uppercase tracking-widest shadow-lg shadow-rose-100 transition-all active:scale-95">
+                    <Button onClick={() => mutation.mutate(formData)} disabled={mutation.isPending || !formData.amount || !formData.reason || !formData.category} className="h-12 px-10 rounded-xl bg-rose-500 hover:bg-rose-600 text-white font-black text-[10px] uppercase tracking-widest shadow-lg shadow-rose-100 transition-all active:scale-95">
                         {mutation.isPending ? "Saving..." : (expense ? "Update Expense" : "Submit Expense")}
                     </Button>
                 </DialogFooter>
